@@ -43,11 +43,11 @@ def run(binary, home):
     threading.Thread(target=reader, daemon=True).start()
     index = 1
 
-    def call(name, **args):
+    def call(tool, **args):
         nonlocal index
         index += 1
         result = request(process, replies, index, "tools/call",
-                         {"name": "mlx_" + name, "arguments": args})["result"]
+                         {"name": "mlx_" + tool, "arguments": args})["result"]
         assert not result.get("isError"), result
         return result.get("structuredContent") or json.loads(result["content"][0]["text"])
 
@@ -80,7 +80,16 @@ def run(binary, home):
         source = call("submit", kind="voice", voice="emma",
                       input="The first train leaves at half past five. We should have time for tea.")["id"]
         guide = wait(source)
-        cli("save-voice", "harbour", source)
+        saved = call("save_voice", name="harbour", id=source)
+        assert saved["name"] == "harbour"
+        saved_path = Path(saved["path"])
+        assert saved_path.resolve().is_relative_to(Path(home).resolve())
+        assert saved_path.read_bytes() == guide
+        index += 1
+        duplicate = request(process, replies, index, "tools/call", {
+            "name": "mlx_save_voice", "arguments": {"id": source, "name": "harbour"}
+        })
+        assert duplicate["result"].get("isError") and saved_path.read_bytes() == guide
         cli("clean", source, "--delete")
         assert "harbour" in call("voices")["names"]
         result = call("submit", kind="voice", reference="harbour",

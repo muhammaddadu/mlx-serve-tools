@@ -54,7 +54,7 @@ def smoke_test(process, replies, home):
     listing = request(process, replies, 2, "tools/list", {})["result"]
     tools = {tool["name"]: tool for tool in listing["tools"]}
     assert {
-        "mlx_status", "mlx_submit", "mlx_jobs", "mlx_cancel", "mlx_resume", "mlx_unload", "mlx_voices",
+        "mlx_status", "mlx_submit", "mlx_jobs", "mlx_cancel", "mlx_resume", "mlx_unload", "mlx_voices", "mlx_save_voice",
     } <= set(tools), tools
     submit_schema = tools["mlx_submit"]["inputSchema"]
     assert set(submit_schema["required"]) == {"kind", "input"}, submit_schema
@@ -92,6 +92,16 @@ def smoke_test(process, replies, home):
         "name": "mlx_submit", "arguments": {"kind": "voice", "input": "Test", "reference": "../x"}
     }))
     populate(home)
+    assert tools["mlx_save_voice"]["annotations"]["readOnlyHint"] is False
+    # Never accept an arbitrary file path or create a name for a non-voice job.
+    for index, args in enumerate([
+        {"id": "../job", "name": "sample"},
+        {"id": "00000000-0000-0000-0000-000000000000", "name": "../escape"},
+        {"name": "sample", "path": "/tmp/guide.wav"}
+    ], 110):
+        assert_error(request(process, replies, index, "tools/call", {
+            "name": "mlx_save_voice", "arguments": args
+        }))
     def lookup(index, **params):
         result = request(process, replies, index, "tools/call", {
             "name": "mlx_jobs", "arguments": params,
@@ -101,6 +111,11 @@ def smoke_test(process, replies, home):
 
     listed = lookup(8)
     assert len(listed) == 12
+    video = next(job for job in listed if job["kind"] == "video")
+    assert_error(request(process, replies, 115, "tools/call", {
+        "name": "mlx_save_voice", "arguments": {"id": video["id"], "name": "invalid"}
+    }))
+    assert not list((Path(home) / "voices").glob("*.wav"))
     assert all("settings" not in row for row in listed)
     details = [lookup(i, id=row["id"])["settings"] for i, row in enumerate(listed, 9)]
     assert details[0] == {"quality": "hd", "seed": 28}

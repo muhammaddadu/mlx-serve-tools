@@ -73,7 +73,9 @@ Video uses 49 frames at 768×448, 97 at 1024×576, or 73 at 1920×1088 respectiv
 
 ## Keep a synthetic voice for the next script
 
-Choose a finished voice job with a clear line lasting 1 to 30 seconds. Replace `JOB_ID` with its ID. This example calls the voice `harbour`.
+In chat, after listening to a take, try “Save that voice as harbour. Use it to read the new script in one continuous take.” The client can call `mlx_save_voice` with the job ID and name, then `mlx_submit` with `kind=voice`, `reference=harbour` and the new text in `input`. Keep the narration separate from any music and sound effects.
+
+For the CLI, choose a finished voice job with a clear line lasting 1 to 30 seconds. Replace `JOB_ID` with its ID. This example calls the voice `harbour`.
 
 ```sh
 mlx-serve-tools save-voice harbour JOB_ID
@@ -97,6 +99,7 @@ Use the `mlx-review` skill to compare four voices side by side. This direct comp
 |---|---|
 | `mlx_status` | Check the server, dependencies and model residency |
 | `mlx_submit` | Queue a job with `kind` and `input`. Optional fields include `seed`, `reference`, `voice`, `instructions`, `seconds` and `quality` |
+| `mlx_save_voice` | Save a finished synthetic voice job by `id` under a unique `name` |
 | `mlx_voices` | List saved reference names. Pass one as `reference` without `voice` or `instructions` |
 | `mlx_jobs` | List recent jobs or inspect one `id` |
 | `mlx_cancel` | Cancel the specified `id` |

@@ -95,6 +95,17 @@ struct UnloadRequest {
     model: String,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SaveVoiceRequest {
+    /// ID of a completed synthetic voice job, 1 to 30 seconds long.
+    #[schemars(regex(pattern = UUID_PATTERN))]
+    id: String,
+    /// Unique local reference name. Use lowercase letters, digits and hyphens.
+    #[schemars(regex(pattern = "^[a-z0-9][a-z0-9-]{0,47}$"))]
+    name: String,
+}
+
 struct MediaServer;
 
 #[tool_router]
@@ -113,6 +124,21 @@ impl MediaServer {
     )]
     async fn mlx_voices(&self) -> CallToolResult {
         run(crate::queue::voices).await
+    }
+
+    #[tool(
+        description = "On request, save a finished synthetic voice job as a named local WAV reference. Never overwrites a name. The reference survives job deletion. Use mlx_voices to list names and mlx_submit with reference to speak a new script.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn mlx_save_voice(
+        &self,
+        Parameters(request): Parameters<SaveVoiceRequest>,
+    ) -> CallToolResult {
+        run(move || crate::queue::save_voice(&request.name, &request.id)).await
     }
 
     #[tool(
