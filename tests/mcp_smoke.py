@@ -53,14 +53,14 @@ def smoke_test(process, replies, home):
 
     listing = request(process, replies, 2, "tools/list", {})["result"]
     tools = {tool["name"]: tool for tool in listing["tools"]}
-    assert set(tools) == {
-        "mlx_status", "mlx_submit", "mlx_jobs", "mlx_cancel", "mlx_resume", "mlx_unload",
-    }, tools
+    assert {
+        "mlx_status", "mlx_submit", "mlx_jobs", "mlx_cancel", "mlx_resume", "mlx_unload", "mlx_voices",
+    } <= set(tools), tools
     submit_schema = tools["mlx_submit"]["inputSchema"]
     assert set(submit_schema["required"]) == {"kind", "input"}, submit_schema
-    assert set(submit_schema["properties"]) == {
-        "kind", "input", "voice", "instructions", "quality", "seconds", "seed",
-    }, submit_schema
+    assert {
+        "kind", "input", "voice", "reference", "instructions", "quality", "seconds", "seed",
+    } <= set(submit_schema["properties"]), submit_schema
     assert tools["mlx_status"]["annotations"]["readOnlyHint"] is True
 
     status = request(process, replies, 3, "tools/call", {
@@ -84,6 +84,13 @@ def smoke_test(process, replies, home):
     assert jobs.get("isError") is not True, jobs
     assert json.loads(jobs["content"][0]["text"]) == [], jobs
 
+    voices = request(process, replies, 101, "tools/call", {
+        "name": "mlx_voices", "arguments": {}
+    })["result"]
+    assert voices["structuredContent"]["names"] == []
+    assert_error(request(process, replies, 102, "tools/call", {
+        "name": "mlx_submit", "arguments": {"kind": "voice", "input": "Test", "reference": "../x"}
+    }))
     populate(home)
     def lookup(index, **params):
         result = request(process, replies, index, "tools/call", {

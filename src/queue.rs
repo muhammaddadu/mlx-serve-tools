@@ -304,7 +304,10 @@ impl Queue {
                 && let Ok(Value::Object(mut spec)) = serde_json::from_reader(file)
             {
                 spec.retain(|k, v| {
-                    matches!(k.as_str(), "voice" | "seed" | "quality" | "seconds") && !v.is_null()
+                    matches!(
+                        k.as_str(),
+                        "voice" | "reference" | "seed" | "quality" | "seconds"
+                    ) && !v.is_null()
                 });
                 value["settings"] = Value::Object(spec);
             }
@@ -357,6 +360,108 @@ fn cancel_marker(dir: &Path, attempt: u32) -> PathBuf {
     dir.join(format!("cancel-{attempt}"))
 }
 
+pub fn check_voice_name(name: &str) -> Result<()> {
+    if name.is_empty()
+        || name.len() > 48
+        || name.starts_with('-')
+        || !name
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+    {
+        bail!("Use a lowercase name with 1 to 48 letters, digits or internal hyphens");
+    }
+    Ok(())
+}
+
+impl Queue {
+    fn voices_dir(&self) -> Result<PathBuf> {
+        let dir = self
+            .root
+            .parent()
+            .context("Missing queue home")?
+            .join("voices");
+        private_dir(&dir)?;
+        Ok(dir)
+    }
+}
+
+pub fn voices() -> Result<Value> {
+    let queue = Queue::open()?;
+    let _control = queue.control()?;
+    let mut names = vec![];
+    for entry in fs::read_dir(queue.voices_dir()?)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file()
+            && let Some(name) = entry
+                .file_name()
+                .to_str()
+                .and_then(|s| s.strip_suffix(".wav"))
+            && check_voice_name(name).is_ok()
+        {
+            names.push(name.to_owned());
+        }
+    }
+    names.sort();
+    Ok(json!({"names":names}))
+}
+
+pub fn save_voice(name: &str, id: &str) -> Result<Value> {
+    check_voice_name(name)?;
+    let queue = Queue::open()?;
+    let _control = queue.control()?;
+    let job = queue.read(id)?;
+    if job.kind != "voice" || job.state != State::Completed || job.attempt == 0 {
+        bail!("Select a completed voice job");
+    }
+    let output = attempt_output(&queue.job_dir(id)?, job.attempt);
+    let wav = output.join("render.wav");
+    if !output.symlink_metadata()?.is_dir()
+        || !wav.symlink_metadata()?.is_file()
+        || wav.metadata()?.len() > 4_000_000
+    {
+        bail!("Choose a short synthetic reference");
+    }
+    let bytes = fs::read(&wav)?;
+    if !bytes.starts_with(b"RIFF") || bytes.get(8..12) != Some(b"WAVE") {
+        bail!("Expected a WAV reference");
+    }
+    let probe = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "a:0",
+            "-show_entries",
+            "stream=duration",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(&wav)
+        .output()
+        .context("Run ffprobe to verify the reference")?;
+    let duration = String::from_utf8_lossy(&probe.stdout)
+        .trim()
+        .parse::<f64>()
+        .unwrap_or(0.);
+    if !probe.status.success() || !(1.0..=30.0).contains(&duration) {
+        bail!("Select a playable voice take between 1 and 30 seconds");
+    }
+    let dir = queue.voices_dir()?;
+    let path = dir.join(format!("{name}.wav"));
+    let mut file = OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(&path)
+        .context("Cannot create reference. Choose a new name if it exists")?;
+    if let Err(err) = file.write_all(&bytes).and_then(|_| file.sync_all()) {
+        let _ = fs::remove_file(path);
+        return Err(err.into());
+    }
+    sync_dir(&dir)?;
+    Ok(json!({"name":name, "path":path}))
+}
+
 pub fn submit(spec: Value) -> Result<Value> {
     let kind = spec["kind"]
         .as_str()
@@ -368,6 +473,13 @@ pub fn submit(spec: Value) -> Result<Value> {
     let queue = Queue::open()?;
     let _control = queue.control()?;
     queue.repair_if_idle()?;
+    if let Some(name) = spec["reference"].as_str() {
+        check_voice_name(name)?;
+        let file = queue.voices_dir()?.join(format!("{name}.wav"));
+        if !file.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            bail!("Unknown reference. Use voices to list saved names");
+        }
+    }
     let job = queue.create(&spec, kind)?;
     queue
         .ensure_worker()

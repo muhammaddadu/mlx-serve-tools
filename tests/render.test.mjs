@@ -1,0 +1,112 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
+import {render, unload} from '../src/render.mjs';
+
+const speaker = 'ddalcu/Kokoro-82M-MLX-Serve';
+const base = 'mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit';
+
+function fixture(t, spec = {kind:'voice',input:'Hello.'}) {
+  const home = mkdtempSync(join(tmpdir(),'mlx-test-'));
+  t.after(()=>rmSync(home,{recursive:true,force:true}));
+  const dir = join(home,'queue','job');
+  mkdirSync(dir,{recursive:true});
+  const input = join(dir,'input.json'), out = join(dir,'output');
+  writeFileSync(input,JSON.stringify(spec));
+  const releases = [], generated = [];
+  const models = [speaker,base].map(id=>({id,loaded:false,state:'unloaded'}));
+  const service = {
+    checkRuntime(){},
+    inventory:async()=>models,
+    async generate(path) {
+      const {out,jobs:[job]} = JSON.parse(readFileSync(path));
+      generated.push(job);
+      // Generate a decodable audio stream independently of the inference app.
+      tone(join(out,job.id+'.wav'));
+    },
+    async release(request) {
+      releases.push(request);
+      return {model:{loaded:false}};
+    }
+  };
+  return {home,out,service,models,generated,releases,start:()=>render(input,out,service)};
+}
+
+function tone(path) {
+  execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','sine=frequency=330:duration=2','-ar','24000',path]);
+}
+
+test('a resident chat model blocks generation and stays loaded', async t=>{
+  const f = fixture(t);
+  f.models.push({id:'chat',loaded:true,state:'ready'});
+  await assert.rejects(f.start());
+  assert.equal(f.generated.length,0);
+  assert.deepEqual(f.releases,[]);
+});
+
+test('new script reaches Qwen with the exact saved guide, and only the playable take remains', async t=>{
+  const f = fixture(t,{kind:'voice',reference:'harbour',input:'A different line.'});
+  const folder = join(f.home,'voices');
+  mkdirSync(folder);
+  const guide = join(folder,'harbour.wav');
+  tone(guide);
+  await f.start();
+  const [job] = f.generated;
+  assert.equal(job.input,'A different line.');
+  assert.equal(job.model,base);
+  assert.ok(Buffer.from(job.ref_audio,'base64').equals(readFileSync(guide)), 'reference differs');
+  assert.deepEqual(f.releases,[{model:base,if_idle:true}]);
+  const files = readdirSync(f.out);
+  assert.equal(files.length,1);
+  execFileSync('ffmpeg',['-v','error','-xerror','-i',join(f.out,files[0]),'-f','null','-']);
+});
+
+test('a generator reporting success with broken audio cannot publish a take',async t=>{
+  const f = fixture(t);
+  f.service.generate = async path=>{
+    const {out,jobs:[job]} = JSON.parse(readFileSync(path));
+    writeFileSync(join(out,job.id+'.wav'),'invalid data');
+  };
+  await assert.rejects(f.start());
+  assert.deepEqual(f.releases,[{model:speaker,if_idle:true}]);
+  assert.deepEqual(readdirSync(f.out),[]);
+});
+
+test('a generator failure releases the requested model and clears temporary files',async t=>{
+  const f = fixture(t);
+  f.service.generate = async ()=>{ throw new Error('Device unavailable'); };
+  await assert.rejects(f.start(),/Device unavailable/);
+  assert.deepEqual(f.releases,[{model:speaker,if_idle:true}]);
+  assert.deepEqual(readdirSync(f.out),[]);
+});
+
+test('a busy server cannot be forced to unload or reported as released', async t=>{
+  const f = fixture(t);
+  f.models.push({id:'chat',loaded:true,state:'ready'});
+  f.service.release = async request=>{
+    f.releases.push(request);
+    return {model:{loaded:true}};
+  };
+  await assert.rejects(unload('chat',f.service));
+  assert.ok(f.releases.length>0);
+  assert.ok(f.releases.every(r=>r.model==='chat' && r.if_idle===true));
+});
+
+test('a playable video with missing frames is rejected',async t=>{
+  const f = fixture(t,{kind:'video',quality:'preview',input:'Rolling waves'});
+  f.models.push({id:'ddalcu/LTX-2.5-MLX-Serve-8bit',loaded:false,state:'unloaded'});
+  let rendered = false;
+  f.service.generate = async path=>{
+    const {out,jobs:[job]} = JSON.parse(readFileSync(path));
+    execFileSync('ffmpeg',['-v','error','-f','lavfi','-i',
+      `color=size=${job.width}x${job.height}:rate=24:duration=0.5`,
+      '-f','lavfi','-i','sine=duration=0.5','-c:v','mpeg4','-c:a','aac',join(out,job.id+'.mp4')]);
+    rendered = true;
+  };
+  await assert.rejects(f.start());
+  assert.ok(rendered);
+  assert.deepEqual(readdirSync(f.out),[]);
+});

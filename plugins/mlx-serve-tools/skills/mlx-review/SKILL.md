@@ -8,6 +8,7 @@ description: Compare British synthetic narrators, check local MLX-Serve model re
 For queued jobs, use the local `mlx-serve-tools` MCP connection. Call `mlx_status`, then `mlx_submit` with one of these combinations.
 
 - Use `kind=voice` and `input` for the script. Use `voice=design` with `instructions` to direct emotion and accent, or choose `vivian`, `ryan`, `serena` or `aiden` with delivery instructions. Synthetic accents can drift. Audition a short line before a long recording.
+- For an existing synthetic brand voice call `mlx_voices`. Submit `kind=voice`, `input` and the chosen `reference` name, omitting `voice` and `instructions`. To retain a selected short synthetic take on request, use the CLI `mlx-serve-tools save-voice NAME JOB_ID`. The guide stays on disk after the job is deleted. This is reference-based synthesis. It does not train weights.
 - Use `kind=sound` with a concrete sound in `input` and `seconds` from 1 to 30. Make separate layers for ambience, action and transitions.
 - Use `kind=video` with a shot description in `input`. `quality=preview` is a short test, `standard` is 1024×576 and `hd` renders at 1920×1088. Crop four pixels from top and bottom for a 1080p delivery.
 

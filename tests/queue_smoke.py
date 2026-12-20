@@ -4,6 +4,7 @@ Usage: python3 tests/queue_smoke.py /path/to/mlx-serve-tools
 """
 
 from concurrent.futures import ThreadPoolExecutor
+import wave
 import fcntl
 import json
 import os
@@ -15,6 +16,7 @@ import time
 
 
 FAKE_NODE = '''#!/usr/bin/env python3
+import wave
 import fcntl
 import json
 import os
@@ -30,7 +32,24 @@ with open(Path(os.environ["MLX_TOOLS_HOME"]) / "fake-render.lock", "a") as guard
     output_dir.mkdir()
     print(json.dumps({"type": "progress", "step": 1, "total": 2}), flush=True)
     time.sleep(4 if spec["input"] == "hold render" else 0.2)
-    (output_dir / "test.wav").write_bytes(b"fake media only")
+    root = Path(os.environ["MLX_TOOLS_HOME"])
+    if spec["input"] == "simulate lost worker" and not (root / "orphan").exists():
+        import signal, subprocess
+        parent = os.getppid()
+        command = subprocess.check_output(["ps", "-p", str(parent), "-o", "command="], text=True).strip()
+        if parent <= 1 or command != os.environ["TEST_WORKER"] + " worker":
+            raise RuntimeError("Refusing to interrupt an unrecognised process")
+        (output_dir / "unfinished").write_text("partial")
+        os.kill(parent, signal.SIGKILL)
+        (root / "orphan").touch()
+        for _ in range(150):
+            if (root / "release").exists():
+                break
+            time.sleep(0.1)
+        sys.exit(1)
+    with wave.open(str(output_dir / "render.wav"), "wb") as audio:
+        audio.setparams((1, 2, 24000, 0, "NONE", "PCM"))
+        audio.writeframes(b"\\x00\\x00" * 48000)
 '''
 
 
@@ -48,7 +67,7 @@ def smoke_test(executable, home):
     fake_node = home / "fake-node"
     fake_node.write_text(FAKE_NODE)
     fake_node.chmod(0o700)
-    env = {**os.environ, "MLX_TOOLS_HOME": str(home), "MLX_TOOLS_NODE": str(fake_node)}
+    env = {**os.environ, "MLX_TOOLS_HOME": str(home), "MLX_TOOLS_NODE": str(fake_node), "TEST_WORKER": str(executable)}
 
     def cli(*args):
         process = subprocess.run(
@@ -89,7 +108,25 @@ def smoke_test(executable, home):
             [output] = job["outputs"]
             path = Path(output)
             assert path.is_absolute() and path.is_relative_to(home.resolve())
-            assert path.read_bytes() == b"fake media only"
+            with wave.open(str(path)) as audio:
+                assert audio.getnframes() == 2 * audio.getframerate()
+        wait_until(worker_idle, bool)
+
+        source = next(iter(ids))
+        original = Path(completed[source]["outputs"][0]).read_bytes()
+        ref = cli("save-voice", "harbour", source)
+        assert cli("voices") == {"names": ["harbour"]}
+        assert Path(ref["path"]).stat().st_mode & 0o777 == 0o600
+        for name in ("harbour", "../escape", "Capital"):
+            duplicate = subprocess.run(
+                [str(executable), "save-voice", name, source], env=env, capture_output=True, timeout=10
+            )
+            assert duplicate.returncode != 0
+        cli("clean", source, "--delete")
+        assert Path(ref["path"]).read_bytes() == original
+        reused = cli("submit", "voice", "A new script", "--reference", "harbour")
+        assert reused["settings"]["reference"] == "harbour"
+        assert wait_finished({reused["id"]})[reused["id"]]["state"] == "completed"
         wait_until(worker_idle, bool)
 
         # A submit after idle must wake up a new worker, which can then be
@@ -121,6 +158,24 @@ def smoke_test(executable, home):
         assert cli("clean", queued, "--delete")["deleted"] is True
         assert fake_node.is_file() and not folder.exists()
         assert cli("jobs", active)["state"] == "cancelled"
+
+        # The test renderer stops its own verified test worker, then stays alive.
+        interrupted = cli("submit", "voice", "simulate lost worker")["id"]
+        wait_until((home / "orphan").exists, bool)
+        try:
+            abandoned = cli("jobs", interrupted)
+            assert abandoned["state"] == "interrupted", abandoned
+            assert interrupted in cli("resume")["blocked"]
+        finally:
+            (home / "release").touch()
+        wait_until(lambda: cli("jobs", interrupted), lambda job: not job["orphan_render_active"])
+        assert interrupted in cli("resume")["requeued"]
+        retried = wait_finished({interrupted})[interrupted]
+        assert retried["state"] == "completed", retried
+        assert retried["attempt"] == 2
+        assert (Path(abandoned["output_dir"]) / "unfinished").read_text() == "partial"
+        assert Path(retried["outputs"][0]).is_file()
+        wait_until(worker_idle, bool)
 
         # Repeated submissions around worker exit must not lose wakeups.
         for i in range(3):

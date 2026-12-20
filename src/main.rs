@@ -22,6 +22,10 @@ struct Cli {
 enum Action {
     /// Show server availability and resident models without loading anything.
     Status,
+    /// List names of reusable synthetic voices.
+    Voices,
+    /// Save a finished voice job as a reusable reference. Never overwrites a name.
+    SaveVoice { name: String, id: String },
     /// Release one model by its exact ID, only if idle.
     Unload { model: String },
     /// Queue one render. Use --instructions for expressive Qwen speech.
@@ -57,6 +61,9 @@ struct Job {
     input: String,
     #[arg(long, value_parser=["emma","george","cove","ryan","serena","vivian","aiden","design"])]
     voice: Option<String>,
+    /// Name from voices. Uses Qwen Base with the saved synthetic guide.
+    #[arg(long)]
+    reference: Option<String>,
     #[arg(long)]
     instructions: Option<String>,
     #[arg(long,value_parser=["preview","standard","hd"])]
@@ -74,6 +81,13 @@ impl Job {
             !self.input.trim().is_empty() && self.input.chars().count() <= limit,
             "input must contain 1 to {limit} characters"
         );
+        if let Some(name) = &self.reference {
+            ensure!(
+                self.kind == "voice" && self.voice.is_none() && self.instructions.is_none(),
+                "reference is exclusive to voice jobs without voice or instructions"
+            );
+            queue::check_voice_name(name)?;
+        }
         if self.kind != "voice" {
             ensure!(
                 self.voice.is_none() && self.instructions.is_none(),
@@ -147,7 +161,10 @@ fn renderer() -> Result<Command> {
         .args([
             "--input-type=module",
             "-e",
-            include_str!("render.mjs"),
+            concat!(
+                include_str!("render.mjs"),
+                "\nawait main(process.argv.slice(1));"
+            ),
             "--",
         ]);
     Ok(cmd)
@@ -198,6 +215,8 @@ fn submit(spec: Value) -> Result<Value> {
 
 fn main() -> Result<()> {
     let result = match Cli::parse().action {
+        Action::Voices => queue::voices()?,
+        Action::SaveVoice { name, id } => queue::save_voice(&name, &id)?,
         Action::Status => status()?,
         Action::Unload { model } => unload(&model)?,
         Action::Submit { job } => submit(serde_json::to_value(job)?)?,
@@ -239,7 +258,13 @@ mod tests {
     }
     #[test]
     fn rejected() {
+        assert!(valid(
+            json!({"kind":"voice","reference":"brand-01","input":"Good morning."})
+        ));
         for bad in [
+            json!({"kind":"voice","reference":"../bad","input":"x"}),
+            json!({"kind":"voice","reference":"demo","voice":"emma","input":"x"}),
+            json!({"kind":"video","reference":"demo","input":"x"}),
             json!({"kind":"sound","input":" "}),
             json!({"kind":"video","input":"x","quality":"4k"}),
             json!({"kind":"voice","input":"x","instructions":"playful"}),

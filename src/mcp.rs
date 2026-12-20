@@ -49,6 +49,10 @@ struct SubmitRequest {
     /// Voice jobs only. Defaults to emma.
     #[serde(skip_serializing_if = "Option::is_none")]
     voice: Option<Voice>,
+    /// Name returned by mlx_voices. Voice jobs only, omit voice and instructions.
+    #[schemars(regex(pattern = "^[a-z0-9][a-z0-9-]{0,47}$"))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reference: Option<String>,
     /// Voice jobs using design or the built-in Qwen speakers (ryan, serena, vivian, aiden).
     /// Describe vocal characteristics or delivery; design requires instructions.
     #[schemars(length(min = 1, max = 1000))]
@@ -101,6 +105,14 @@ impl MediaServer {
     )]
     async fn mlx_status(&self) -> CallToolResult {
         run(crate::status).await
+    }
+
+    #[tool(
+        description = "List locally saved synthetic voice reference names for use in mlx_submit.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn mlx_voices(&self) -> CallToolResult {
+        run(crate::queue::voices).await
     }
 
     #[tool(
