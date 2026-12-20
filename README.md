@@ -26,6 +26,16 @@ One coffee advert, three narrators. Start with **Rose**. Listen to how the deliv
 
 These are edited examples. The voiceovers, wave shot and audio layers went through MCP. The other shots came directly from MLX-Serve. FFmpeg handled the cuts and mix. The voices are synthetic. The saved voice guides stay on the Mac that made them.
 
+## Everyone’s got an opinion
+
+Buying a house? Your dad has advice. So does your hairdresser. Wait until you hear from Dave.
+
+[![Watch the advert. Dad folds his arms in the kitchen under the caption “Expert 01”.](docs/media/everyones-got-an-opinion.jpg)](https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/everyones-got-an-opinion.mp4)
+
+[**▶ Watch the advert**](https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/everyones-got-an-opinion.mp4) · Portrait MP4 · 720 × 1280 · 19 seconds · 2.2 MB · English captions
+
+This time, the Mac generated all five HD shots, Rose’s continuous voiceover, the music and eight sound effects through MCP. Listen for the gap in the music just before the punchline. We timed the bark to a pause in Rose’s take during the local edit, then added titles and captions and reframed the shots for a phone.
+
 ## From the menu bar
 
 <p align="center">
