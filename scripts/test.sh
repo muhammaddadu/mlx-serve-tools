@@ -10,6 +10,7 @@ cargo build --locked
 binary="${CARGO_TARGET_DIR:-target}/debug/mlx-serve-tools"
 python3 tests/queue_smoke.py "$binary"
 python3 tests/mcp_smoke.py "$binary"
+python3 tests/advert_smoke.py "$binary"
 node --test tests/*.mjs
 if [ "$(uname -s)" = Darwin ]; then
   swiftc -swift-version 5 -warnings-as-errors -typecheck macos/QueueMenu.swift

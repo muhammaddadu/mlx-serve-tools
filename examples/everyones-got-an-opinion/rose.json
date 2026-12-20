@@ -1,0 +1,10 @@
+{
+  "name": "mlx_submit",
+  "arguments": {
+    "kind": "voice",
+    "voice": "design",
+    "seed": 62,
+    "input": "I used to think my dad was mad getting up at five to swim in that freezing sea, but then we'd sit on that rock sharing a flask of coffee and he'd tell me things he'd never tell me at home.",
+    "instructions": "A woman talking softly to her closest friend in her kitchen, real unscripted conversation. Her voice is warm, low and a little rough. She is smiling to herself about how much she grumbled, almost laughing under her breath, and without breaking the flow her love for her dad catches her by surprise. Play it quietly and keep that warmth all the way through. Intimate, close mic, confidential delivery with a distinctly British English accent, from Bristol in the west of England."
+  }
+}

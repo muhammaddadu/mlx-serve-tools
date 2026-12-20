@@ -36,6 +36,8 @@ Buying a house? Your dad has advice. So does your hairdresser. Wait until you he
 
 This time, the Mac generated all five HD shots, Rose’s continuous voiceover, the music and eight sound effects through MCP. Listen for the gap in the music just before the punchline. We timed the bark to a pause in Rose’s take during the local edit, then added titles and captions and reframed the shots for a phone.
 
+[**Recreate the advert**](examples/everyones-got-an-opinion/README.md) · [Shot, sound and narration prompts with MCP calls](examples/everyones-got-an-opinion/calls.json) · [Rose’s voice design](examples/everyones-got-an-opinion/rose.json)
+
 ## From the menu bar
 
 <p align="center">

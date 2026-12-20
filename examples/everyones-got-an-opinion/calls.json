@@ -1,0 +1,127 @@
+[
+  {
+    "name": "mlx_generate",
+    "arguments": {
+      "sounds": [
+        {
+          "name": "Groove",
+          "prompt": "TrackType: Music. Playful funky 1970s British television advertising instrumental, infectious upbeat bass groove with drum kit, wah wah guitar and sharp brass stabs, energetic clean vintage studio recording without voices.",
+          "seconds": 20,
+          "seed": 500
+        },
+        {
+          "name": "Keys",
+          "prompt": "TrackType: SFX. A small ring of metal house keys jingles twice, bright metallic crisp clinking close up, isolated foley.",
+          "seconds": 2,
+          "seed": 72
+        },
+        {
+          "name": "Snips",
+          "prompt": "TrackType: SFX. Sharp metal hairdresser scissors snipping in quick succession, three crisp snip snip snips, close dry foley.",
+          "seconds": 2,
+          "seed": 232
+        },
+        {
+          "name": "Scratch",
+          "prompt": "TrackType: SFX. Comedic short vinyl record scratch, abrupt stop, high pitched DJ turntable zip.",
+          "seconds": 1,
+          "seed": 82
+        },
+        {
+          "name": "Bark",
+          "prompt": "TrackType: SFX. A single short happy bark from a friendly adult Labrador dog indoors. Isolated woof in a quiet room.",
+          "seconds": 2,
+          "seed": 126
+        },
+        {
+          "name": "Ring",
+          "prompt": "TrackType: SFX. Classic British vintage rotary telephone ringing, bright metal twin bells, a distinctive double ring, close clean dry telephone recording.",
+          "seconds": 3,
+          "seed": 225
+        },
+        {
+          "name": "Boom",
+          "prompt": "TrackType: SFX. Short comic descending electric guitar twang accent with spring reverb, vintage television punch line.",
+          "seconds": 2,
+          "seed": 84
+        },
+        {
+          "name": "Swish",
+          "prompt": "TrackType: SFX. Quick intense air whoosh from a fast whip pan transition, sharp swish.",
+          "seconds": 1,
+          "seed": 82
+        },
+        {
+          "name": "Stamp",
+          "prompt": "TrackType: SFX. A heavy rubber office stamp slams down on a wooden desk, one punchy low thump and clack.",
+          "seconds": 1,
+          "seed": 48
+        }
+      ]
+    }
+  },
+  {
+    "name": "mlx_generate",
+    "arguments": {
+      "shots": [
+        {
+          "name": "Dad",
+          "prompt": "Wry British TV comedy advert on 35mm film. Perfectly centred waist-up portrait of a very opinionated English dad in his sixties, thick grey moustache, silver hair, chunky square glasses, wearing a mustard yellow knitted cardigan and a check shirt. He looks straight into the camera over folded arms, raises one eyebrow and slowly nods very firmly with great confidence, lips closed. An ordinary vintage British kitchen with teal cabinets, morning sun and warm wood, softly out of focus. A quick optical zoom towards him. His whole head stays in the central third, visible hair and shoulders. Punchy colour, beautiful skin detail, realistic mannerisms, gentle film grain. No writing or graphics.",
+          "quality": "hd",
+          "seed": 61
+        },
+        {
+          "name": "Salon",
+          "prompt": "Comedic British television advert, medium portrait of a charismatic female hairdresser in her forties with voluminous curly auburn hair and a teal salon smock. Standing squarely in the very centre of a colourful retro English hair salon. She gives the camera a knowing sideways glance and an amused smile, then nods once, eyebrows raised. Her hands are below frame. Chrome vintage salon hair dryers and round mirrors behind her on both sides, warm mustard walls, soft backgrounds. A quick smooth dolly in, waist-up composition, entire face always confined to the middle third. Rich saturated Kodachrome colour, 35mm film texture, soft light on the face. Only one person, no text or graphics.",
+          "quality": "hd",
+          "seed": 536
+        },
+        {
+          "name": "Phone",
+          "prompt": "Playful vintage product commercial. A glossy cherry red British rotary dial telephone is ringing on a mustard yellow tabletop against a deep dark teal studio background. The handset rests on the cradle, and the telephone rattles very slightly as the bell rings. It remains a single intact telephone. Medium product shot from slightly above, centred, entire phone small enough to fit within the central third of the wide frame, generous negative space on both sides. Slow lateral tracking camera, punchy warm highlights slide across the red bakelite, vivid retro 1970s colours, studio softbox, strong shadow and realistic physical detail. No people, no lettering, no overlay.",
+          "quality": "hd",
+          "seed": 266
+        }
+      ]
+    }
+  },
+  {
+    "name": "mlx_generate",
+    "arguments": {
+      "shots": [
+        {
+          "name": "Home",
+          "prompt": "A brisk symmetrical cinematic dolly forward down a short garden path towards a charming red brick terraced home in England on a sunny day. The glossy bright red front door with brass letterbox and doorknob is straight ahead in the exact middle, flanked by two small potted bay trees and white sash windows. The camera moves straight towards the front door. Crisp shadows from trees sway over the facade. Distinctly English Victorian brickwork, soft golden sunlight, playful colour saturated 35mm British television commercial, daytime, warm and inviting. No signs, no letters, no people or cars. One smooth unbroken shot.",
+          "quality": "hd",
+          "seed": 192
+        }
+      ]
+    }
+  },
+  {
+    "name": "mlx_generate",
+    "arguments": {
+      "shots": [
+        {
+          "name": "Striped",
+          "prompt": "A charming golden Labrador retriever has stolen a man's long striped football sock. Deadpan comedy commercial. The dog is sitting upright on a teal rug in an English house, facing the camera, gripping the middle of ONE long knitted navy blue and white horizontally striped knee-high sock sideways between his teeth. Both ends of the striped fabric hang down either side of his chin, with a contrasting yellow heel and toe. The sock is clearly visible. He lifts his eyebrows and slowly tilts his head as if listening, very serious, with the sock still in his mouth. Medium wide symmetrical portrait, whole dog sitting on floor fits in the middle third from ears to front paws with plenty of air around him. Camera stays perfectly still. Behind him a mustard yellow sofa, teal walls and sunbeams through window. Warm British comedy colour, tactile realistic fur, 35mm film. No people or text.",
+          "quality": "hd",
+          "seed": 335
+        }
+      ]
+    }
+  },
+  {
+    "name": "mlx_generate",
+    "arguments": {
+      "narration": [
+        {
+          "name": "Rose-Dave",
+          "text": "Buying a house? Your dad's got an opinion, your hairdresser's got an opinion, and Dave reckons you should exchange on Friday. Trouble is, Dave eats socks. For advice on buying or selling your home, talk to a conveyancing solicitor. Oh, good boy, Dave!",
+          "reference": "rose",
+          "seed": 29
+        }
+      ]
+    }
+  }
+]
