@@ -1,0 +1,147 @@
+"""Exercise the built CLI's MCP stdio transport without submitting media jobs.
+
+Usage: python3 tests/mcp_smoke.py /path/to/mlx-serve-tools
+"""
+
+import json
+import os
+from pathlib import Path
+from queue import Empty, Queue
+from eval_fixture import populate
+import subprocess
+import sys
+import tempfile
+import threading
+
+
+def send(process, message):
+    process.stdin.write(json.dumps(message) + "\n")
+    process.stdin.flush()
+
+
+def request(process, replies, identifier, method, params):
+    send(process, {
+        "jsonrpc": "2.0",
+        "id": identifier,
+        "method": method,
+        "params": params,
+    })
+    try:
+        line = replies.get(timeout=30)
+    except Empty:
+        raise AssertionError(f"MCP server timed out responding to {method}") from None
+    assert line, f"MCP server closed stdout while handling {method}"
+    response = json.loads(line)
+    assert response.get("jsonrpc") == "2.0", response
+    assert response.get("id") == identifier, response
+    return response
+
+
+def assert_error(response):
+    assert "error" in response or response.get("result", {}).get("isError") is True, response
+
+
+def smoke_test(process, replies, home):
+    initialization = request(process, replies, 1, "initialize", {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {},
+        "clientInfo": {"name": "mlx-tools-smoke-test", "version": "1.0"},
+    })["result"]
+    assert initialization["protocolVersion"] == "2025-11-25", initialization
+    assert "tools" in initialization["capabilities"], initialization
+    send(process, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+
+    listing = request(process, replies, 2, "tools/list", {})["result"]
+    tools = {tool["name"]: tool for tool in listing["tools"]}
+    assert set(tools) == {
+        "mlx_status", "mlx_submit", "mlx_jobs", "mlx_cancel", "mlx_resume", "mlx_unload",
+    }, tools
+    submit_schema = tools["mlx_submit"]["inputSchema"]
+    assert set(submit_schema["required"]) == {"kind", "input"}, submit_schema
+    assert set(submit_schema["properties"]) == {
+        "kind", "input", "voice", "instructions", "quality", "seconds", "seed",
+    }, submit_schema
+    assert tools["mlx_status"]["annotations"]["readOnlyHint"] is True
+
+    status = request(process, replies, 3, "tools/call", {
+        "name": "mlx_status", "arguments": {},
+    })["result"]
+    assert status.get("isError") is not True, status
+    assert status.get("content") or status.get("structuredContent"), status
+
+    assert_error(request(process, replies, 4, "tools/call", {
+        "name": "mlx_submit", "arguments": {"kind": "invalid", "input": ""},
+    }))
+    assert_error(request(process, replies, 5, "tools/call", {
+        "name": "mlx_submit", "arguments": {"kind": "voice", "input": ""},
+    }))
+    assert_error(request(process, replies, 6, "tools/call", {
+        "name": "mlx_jobs", "arguments": {"id": "../not-a-job"},
+    }))
+    jobs = request(process, replies, 7, "tools/call", {
+        "name": "mlx_jobs", "arguments": {},
+    })["result"]
+    assert jobs.get("isError") is not True, jobs
+    assert json.loads(jobs["content"][0]["text"]) == [], jobs
+
+    populate(home)
+    def lookup(index, **params):
+        result = request(process, replies, index, "tools/call", {
+            "name": "mlx_jobs", "arguments": params,
+        })["result"]
+        assert all(s not in json.dumps(result) for s in ("private example", "private direction"))
+        return json.loads(result["content"][0]["text"])
+
+    listed = lookup(8)
+    assert len(listed) == 12
+    assert all("settings" not in row for row in listed)
+    details = [lookup(i, id=row["id"])["settings"] for i, row in enumerate(listed, 9)]
+    assert details[0] == {"quality": "hd", "seed": 28}
+    assert details[1] == {"voice": "george", "seed": 41}
+    assert sum(row.get("seconds", 0) for row in details) == 38
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    executable = Path(sys.argv[1]).resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix="mlx-tools-mcp-smoke-") as state:
+        env = {**os.environ, "MLX_TOOLS_HOME": state}
+        with tempfile.TemporaryFile(mode="w+") as stderr:
+            process = subprocess.Popen(
+                [str(executable), "mcp"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=stderr,
+                text=True,
+                env=env,
+            )
+            replies = Queue()
+
+            def read_stdout():
+                for line in process.stdout:
+                    replies.put(line)
+                replies.put(None)
+
+            reader = threading.Thread(target=read_stdout, daemon=True)
+            reader.start()
+            try:
+                smoke_test(process, replies, state)
+                process.stdin.close()
+                assert process.wait(timeout=10) == 0, "MCP server failed to exit on EOF"
+            except Exception:
+                stderr.seek(0)
+                print(stderr.read(), file=sys.stderr)
+                raise
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.wait()
+                process.stdin.close()
+                process.stdout.close()
+                reader.join(timeout=1)
+    print("MCP stdio smoke test passed")
+
+
+if __name__ == "__main__":
+    main()

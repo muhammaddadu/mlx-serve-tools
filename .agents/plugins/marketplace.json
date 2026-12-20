@@ -1,0 +1,12 @@
+{
+  "name": "mlx-serve-local",
+  "interface": { "displayName": "MLX-Serve Local" },
+  "plugins": [
+    {
+      "name": "mlx-serve-tools",
+      "source": { "source": "local", "path": "./plugins/mlx-serve-tools" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

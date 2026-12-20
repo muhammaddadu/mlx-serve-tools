@@ -1,0 +1,11 @@
+.DS_Store
+.env*
+*.wav
+*.mp4
+*.safetensors
+*.rgb
+*.pcm
+node_modules/
+target/
+__pycache__/
+*.pyc

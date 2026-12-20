@@ -1,0 +1,17 @@
+{
+  "name": "mlx-serve-tools",
+  "version": "0.1.0",
+  "description": "Audition British narration and render video on the Mac running MLX-Serve.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "MLX-Serve Tools",
+    "shortDescription": "Compare voices and render short clips on your Mac",
+    "longDescription": "Check the local server, compare British narration with a synthetic reference, and generate short LTX clips. Uses your existing MLX-Serve installation and model library.",
+    "category": "Productivity",
+    "defaultPrompt": [
+      "Show my installed MLX-Serve models and which are in memory.",
+      "Compare British narrators on my script with MLX-Serve.",
+      "Generate a four-second local LTX video and verify that it plays."
+    ]
+  }
+}

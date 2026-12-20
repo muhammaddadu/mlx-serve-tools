@@ -1,0 +1,42 @@
+<evaluation>
+  <qa_pair>
+    <question>Which seed did the most recent HD shot use?</question>
+    <answer>28</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which voice used the same seed as the eight-second sound?</question>
+    <answer>design</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>How many seconds long was the effect with the same seed as the preview video?</question>
+    <answer>7</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which seed was used by the longest sound job?</question>
+    <answer>42</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>How many different video quality settings used seed 14?</question>
+    <answer>2</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which speaker was submitted immediately before the last HD shot?</question>
+    <answer>george</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which seed was used in both a preview and an HD render?</question>
+    <answer>14</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>How many total seconds of effects were requested after the emma narration?</question>
+    <answer>10</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which quality setting was used on the first video after the shortest effect?</question>
+    <answer>standard</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which voice used the lowest seed among all the voice jobs?</question>
+    <answer>emma</answer>
+  </qa_pair>
+</evaluation>

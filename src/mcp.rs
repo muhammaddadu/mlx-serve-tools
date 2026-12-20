@@ -1,0 +1,173 @@
+use rmcp::{
+    ServerHandler, ServiceExt,
+    handler::server::wrapper::Parameters,
+    model::{CallToolResult, ContentBlock},
+    tool, tool_handler, tool_router,
+};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Kind {
+    Voice,
+    Video,
+    Sound,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Voice {
+    Emma,
+    George,
+    Cove,
+    Ryan,
+    Serena,
+    Vivian,
+    Aiden,
+    Design,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Quality {
+    Preview,
+    Standard,
+    Hd,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SubmitRequest {
+    /// Type of media to generate.
+    kind: Kind,
+    /// Spoken text for voice jobs (up to 1500 characters), or a descriptive prompt for
+    /// video and sound jobs (up to 4000 characters).
+    #[schemars(length(min = 1, max = 4000))]
+    input: String,
+    /// Voice jobs only. Defaults to emma.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    voice: Option<Voice>,
+    /// Voice jobs using design or the built-in Qwen speakers (ryan, serena, vivian, aiden).
+    /// Describe vocal characteristics or delivery; design requires instructions.
+    #[schemars(length(min = 1, max = 1000))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instructions: Option<String>,
+    /// Video jobs only. Select the rendering quality.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quality: Option<Quality>,
+    /// Sound jobs only. Duration in seconds, between 1 and 30. Defaults to 5.
+    #[schemars(range(min = 1, max = 30))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seconds: Option<u32>,
+    /// Optional unsigned 32-bit generation seed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seed: Option<u32>,
+}
+
+const UUID_PATTERN: &str = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$";
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct JobsRequest {
+    /// UUID returned by mlx_submit. Leave absent to list jobs.
+    #[schemars(regex(pattern = UUID_PATTERN))]
+    id: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct CancelRequest {
+    /// UUID of the job to cancel.
+    #[schemars(regex(pattern = UUID_PATTERN))]
+    id: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct UnloadRequest {
+    /// Exact local model ID returned by mlx_status.
+    model: String,
+}
+
+struct MediaServer;
+
+#[tool_router]
+impl MediaServer {
+    #[tool(
+        description = "Inspect the local MLX services and their current availability before submitting media jobs.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn mlx_status(&self) -> CallToolResult {
+        run(crate::status).await
+    }
+
+    #[tool(
+        description = "Release an explicitly selected idle model from RAM. Never forces a busy model to stop or removes files.",
+        annotations(destructive_hint = false, open_world_hint = false)
+    )]
+    async fn mlx_unload(&self, Parameters(request): Parameters<UnloadRequest>) -> CallToolResult {
+        run(move || crate::unload(&request.model)).await
+    }
+
+    #[tool(
+        description = "Queue a local voice, video, or sound generation job. Returns a job ID immediately; call mlx_jobs with that ID to check progress and retrieve the output when ready.",
+        annotations(destructive_hint = false, open_world_hint = false)
+    )]
+    async fn mlx_submit(&self, Parameters(request): Parameters<SubmitRequest>) -> CallToolResult {
+        run(move || crate::submit(serde_json::to_value(request)?)).await
+    }
+
+    #[tool(
+        description = "List jobs in the local media queue or inspect one by its UUID, refreshing interrupted job status when needed. Completed job records include the generated output location.",
+        annotations(open_world_hint = false)
+    )]
+    async fn mlx_jobs(&self, Parameters(request): Parameters<JobsRequest>) -> CallToolResult {
+        run(move || match request.id {
+            Some(id) => crate::queue::get(&id),
+            None => crate::queue::list(),
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Cancel a queued or active media generation job by its UUID.",
+        annotations(destructive_hint = true, open_world_hint = false)
+    )]
+    async fn mlx_cancel(&self, Parameters(request): Parameters<CancelRequest>) -> CallToolResult {
+        run(move || crate::queue::cancel(&request.id)).await
+    }
+
+    #[tool(
+        description = "Resume processing the local media generation queue after it has stopped or been interrupted.",
+        annotations(open_world_hint = false)
+    )]
+    async fn mlx_resume(&self) -> CallToolResult {
+        run(crate::queue::resume).await
+    }
+}
+
+#[tool_handler(
+    name = "mlx-serve-tools",
+    instructions = "Generate media using the local MLX services. Check mlx_status for availability, use mlx_submit to enqueue work, and poll mlx_jobs for results."
+)]
+impl ServerHandler for MediaServer {}
+
+async fn run(operation: impl FnOnce() -> anyhow::Result<Value> + Send + 'static) -> CallToolResult {
+    match tokio::task::spawn_blocking(operation).await {
+        Ok(Ok(value)) if value.is_object() => CallToolResult::structured(value),
+        // Older MCP protocol versions require structured content to be an object.
+        Ok(Ok(value)) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
+        Ok(Err(error)) => CallToolResult::error(vec![ContentBlock::text(format!("{error:#}"))]),
+        Err(error) => CallToolResult::error(vec![ContentBlock::text(format!(
+            "Local tool execution failed: {error}"
+        ))]),
+    }
+}
+
+pub async fn serve() -> anyhow::Result<()> {
+    let server = MediaServer.serve(rmcp::transport::stdio()).await?;
+    server.waiting().await?;
+    Ok(())
+}
