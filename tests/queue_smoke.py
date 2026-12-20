@@ -30,6 +30,10 @@ with open(Path(os.environ["MLX_TOOLS_HOME"]) / "fake-render.lock", "a") as guard
     # Fail immediately if the queue runs multiple render processes at once.
     fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
     output_dir.mkdir()
+    # Users can open the folder in Finder before the job completes.
+    (output_dir / ".DS_Store").write_bytes(b"metadata")
+    if spec["input"] == "metadata only":
+        sys.exit(0)
     print(json.dumps({"type": "progress", "step": 1, "total": 2}), flush=True)
     time.sleep(4 if spec["input"] == "hold render" else 0.2)
     root = Path(os.environ["MLX_TOOLS_HOME"])
@@ -127,6 +131,11 @@ def smoke_test(executable, home):
         reused = cli("submit", "voice", "A new script", "--reference", "harbour")
         assert reused["settings"]["reference"] == "harbour"
         assert wait_finished({reused["id"]})[reused["id"]]["state"] == "completed"
+        wait_until(worker_idle, bool)
+
+        missing = cli("submit", "voice", "metadata only")["id"]
+        failed = wait_finished({missing})[missing]
+        assert failed["state"] == "failed" and not failed["outputs"], failed
         wait_until(worker_idle, bool)
 
         # A submit after idle must wake up a new worker, which can then be

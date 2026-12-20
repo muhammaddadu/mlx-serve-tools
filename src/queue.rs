@@ -169,10 +169,14 @@ impl Queue {
     fn read(&self, id: &str) -> Result<Job> {
         let dir = self.job_dir(id)?;
         let state = File::open(dir.join("state.json")).with_context(|| format!("Find job {id}"))?;
-        let job: Job = serde_json::from_reader(state)?;
+        let mut job: Job = serde_json::from_reader(state)?;
         if job.id != id || !dir.symlink_metadata()?.is_dir() {
             bail!("Job directory does not match record")
         }
+        // Earlier queues recorded every file in the output tree, including
+        // metadata created by Finder. Only present the renderer's export.
+        let export = attempt_output(&dir, job.attempt).join(export_name(&job.kind));
+        job.outputs.retain(|path| Path::new(path) == export);
         Ok(job)
     }
 
@@ -646,7 +650,7 @@ pub fn worker() -> Result<()> {
         match result {
             _ if cancelled => job.finish(State::Cancelled, None),
             Ok(status) if status.success() => {
-                match output_files(&attempt_output(&dir, job.attempt)) {
+                match output_files(&attempt_output(&dir, job.attempt), &job.kind) {
                     Ok(outputs) if !outputs.is_empty() => {
                         job.outputs = outputs;
                         job.finish(State::Completed, None);
@@ -760,23 +764,21 @@ fn wait_render(child: &mut Child, marker: &Path) -> Result<ExitStatus> {
     }
 }
 
-fn output_files(dir: &Path) -> Result<Vec<String>> {
-    fn walk(dir: &Path, files: &mut Vec<String>) -> Result<()> {
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            let kind = entry.file_type()?;
-            if kind.is_dir() {
-                walk(&entry.path(), files)?;
-            } else if kind.is_file() {
-                files.push(entry.path().to_string_lossy().into_owned());
-            }
-        }
-        Ok(())
+fn export_name(kind: &str) -> &'static str {
+    if kind == "video" {
+        "render.mp4"
+    } else {
+        "render.wav"
     }
-    let mut files = Vec::new();
-    walk(dir, &mut files)?;
-    files.sort();
-    Ok(files)
+}
+
+fn output_files(dir: &Path, kind: &str) -> Result<Vec<String>> {
+    let file = dir.join(export_name(kind));
+    let metadata = file.symlink_metadata()?;
+    if !dir.symlink_metadata()?.is_dir() || !metadata.is_file() || metadata.len() == 0 {
+        bail!("Missing media export");
+    }
+    Ok(vec![file.to_string_lossy().into_owned()])
 }
 
 fn recent_progress(log: &Path) -> Option<Value> {
@@ -873,6 +875,27 @@ mod tests {
         assert_eq!(job.attempt, 2);
         assert_eq!(fs::read(&file)?, b"partial");
         assert!(!attempt_output(&dir, job.attempt).exists());
+        Ok(())
+    }
+
+    #[test]
+    fn old_finder_metadata_never_appears_as_an_export() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let queue = Queue::at(temp.path())?;
+        let mut job = queue.create(&json!({"kind":"video"}), "video".into())?;
+        let dir = attempt_output(&queue.job_dir(&job.id)?, 1);
+        private_dir(&dir)?;
+        let movie = dir.join("render.mp4");
+        fs::write(&movie, b"fixture")?;
+        job.attempt = 1;
+        job.outputs = vec![
+            dir.join(".DS_Store").display().to_string(),
+            movie.display().to_string(),
+        ];
+        job.finish(State::Completed, None);
+        queue.save(&job)?;
+        let old = queue.read(&job.id)?;
+        assert_eq!(queue.view(&old, true)?["outputs"], json!([movie]));
         Ok(())
     }
 

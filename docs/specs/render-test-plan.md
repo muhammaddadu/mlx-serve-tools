@@ -20,3 +20,17 @@ Run the offline suite in the README. Keep real filesystem operations, locks, pro
 Run the live voice check on an idle Mac. For changes to video or sound, render a representative clip, check dimensions and duration, then watch and listen. A decodable file can still have a grid across the picture or a poor accent. Confirm the menu agrees with the queue, and verify that a fresh local client can discover the tools.
 
 The tests cover concurrency, recovery, path boundaries and accidental disclosure. They make no hardware speed or memory ceiling claim. If the job format changes, include an old queue fixture and verify recovery before release. Keep secrets, prompts from real projects, weights and generated media out of the repository.
+
+## Local trial on 20 December 2026
+
+On one M5 Max with 128 GB of unified memory, a fresh MCP connection looked up three completed IDs and FFmpeg decoded the returned files in full.
+
+| Take | Output | Duration |
+| --- | --- | --- |
+| Breaking wave | 1920 × 1088 MP4, 73 frames | 3.04 s |
+| British narration | WAV | 5.38 s |
+| Alarm clock | WAV | 4.00 s |
+
+The first lookup exposed a bug. Opening the output folder in Finder could put `.DS_Store` first in the list of exports. The regression tests reproduce that condition in a running job and in a previously saved record. The worker now accepts only a regular, non-empty media file with the expected name for that job type.
+
+In a separate test, the client disconnected immediately after submitting a revised voiceover. The worker finished the new line using the saved guide after deletion of the source job. Both WAVs decoded and MLX-Serve released the models. These checks establish file delivery and recovery. Listen to the lines to judge how closely they match.
