@@ -8,6 +8,7 @@ use std::{
     process::Command,
 };
 
+mod batch;
 mod mcp;
 mod queue;
 
@@ -33,8 +34,14 @@ enum Action {
         #[command(flatten)]
         job: Job,
     },
-    /// List jobs or show one job and its output files.
-    Jobs { id: Option<String> },
+    /// Queue named shots, narration and sound layers from a JSON file.
+    Generate { manifest: PathBuf },
+    /// List jobs, inspect one ID or follow a whole batch.
+    Jobs {
+        id: Option<String>,
+        #[arg(long, conflicts_with = "id")]
+        batch: Option<String>,
+    },
     /// Preview removal of a finished job, including all of its outputs.
     Clean {
         id: String,
@@ -52,7 +59,7 @@ enum Action {
     Worker,
 }
 
-#[derive(Debug, Serialize, Deserialize, clap::Args)]
+#[derive(Debug, Default, Serialize, Deserialize, clap::Args)]
 #[serde(deny_unknown_fields)]
 struct Job {
     #[arg(value_parser=["voice","sound","video"])]
@@ -210,7 +217,7 @@ fn submit(spec: Value) -> Result<Value> {
     let job: Job = serde_json::from_value(spec).context("invalid job fields")?;
     job.validate()?;
     node()?;
-    queue::submit(serde_json::to_value(job)?)
+    queue::submit(job)
 }
 
 fn main() -> Result<()> {
@@ -220,8 +227,11 @@ fn main() -> Result<()> {
         Action::Status => status()?,
         Action::Unload { model } => unload(&model)?,
         Action::Submit { job } => submit(serde_json::to_value(job)?)?,
-        Action::Jobs { id: Some(id) } => queue::get(&id)?,
-        Action::Jobs { id: None } => queue::list()?,
+        Action::Generate { manifest } => {
+            let batch: batch::Batch = serde_json::from_reader(std::fs::File::open(manifest)?)?;
+            batch.generate()?
+        }
+        Action::Jobs { id, batch } => queue::lookup(id, batch)?,
         Action::Cancel { id } => queue::cancel(&id)?,
         Action::Clean { id, delete } => queue::clean(&id, delete)?,
         Action::Resume => queue::resume()?,

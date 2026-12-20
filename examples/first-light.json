@@ -1,0 +1,28 @@
+{
+  "shots": [
+    {
+      "name": "First swell",
+      "prompt": "Water-level close-up of a translucent teal wave curling towards the lens on the English coast at sunrise. Backlit spray catches amber light. The camera floats gently in place, natural speed, no text.",
+      "quality": "preview",
+      "seed": 27
+    },
+    {
+      "name": "Hot coffee",
+      "prompt": "Tight cinematic close-up of steam curling up from a weathered blue enamel mug on the wooden rail of a beach hut. Soft waves out of focus behind it, low amber sunlight, gentle push in. No text.",
+      "quality": "preview",
+      "seed": 83
+    }
+  ],
+  "narration": [
+    {
+      "name": "Morning swim",
+      "text": "I used to think Dad was mad, getting up at five for a swim in that sea. Then one morning I went with him, and now it's me who rings him up.",
+      "direction": "A woman in her thirties from southern England telling a friend a fond memory. Start with a chuckle in your voice, soften as you remember the swim and let the last few words land with a quiet smile. One flowing conversational take.",
+      "seed": 13
+    }
+  ],
+  "sounds": [
+    {"name": "Shingle", "prompt": "TrackType: SFX. A gentle wave pulls back through small pebbles on a quiet shingle beach, close stereo field recording.", "seconds": 6},
+    {"name": "Cup", "prompt": "TrackType: SFX. One light clink of an enamel mug set down on a wooden rail, close and dry.", "seconds": 2}
+  ]
+}

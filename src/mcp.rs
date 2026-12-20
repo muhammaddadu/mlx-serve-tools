@@ -78,6 +78,9 @@ struct JobsRequest {
     /// UUID returned by mlx_submit. Leave absent to list jobs.
     #[schemars(regex(pattern = UUID_PATTERN))]
     id: Option<String>,
+    /// Batch UUID returned by mlx_generate. Use instead of id for all named results.
+    #[schemars(regex(pattern = UUID_PATTERN))]
+    batch_id: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -158,15 +161,22 @@ impl MediaServer {
     }
 
     #[tool(
-        description = "List jobs in the local media queue or inspect one by its UUID, refreshing interrupted job status when needed. Completed job records include the generated output location.",
+        description = "Queue 1–32 named shots, continuous voice takes and separate sound layers in one request. Returns a batch_id for mlx_jobs and individual IDs for cancellation. No editing or mixing.",
+        annotations(destructive_hint = false, open_world_hint = false)
+    )]
+    async fn mlx_generate(
+        &self,
+        Parameters(request): Parameters<crate::batch::Batch>,
+    ) -> CallToolResult {
+        run(move || request.generate()).await
+    }
+
+    #[tool(
+        description = "List local media jobs or inspect one id or batch_id for progress and output paths.",
         annotations(open_world_hint = false)
     )]
     async fn mlx_jobs(&self, Parameters(request): Parameters<JobsRequest>) -> CallToolResult {
-        run(move || match request.id {
-            Some(id) => crate::queue::get(&id),
-            None => crate::queue::list(),
-        })
-        .await
+        run(move || crate::queue::lookup(request.id, request.batch_id)).await
     }
 
     #[tool(
@@ -188,7 +198,7 @@ impl MediaServer {
 
 #[tool_handler(
     name = "mlx-serve-tools",
-    instructions = "Generate media using the local MLX services. Check mlx_status for availability, use mlx_submit to enqueue work, and poll mlx_jobs for results."
+    instructions = "Generate media using the local MLX services. Check mlx_status for availability, use mlx_submit for one job or mlx_generate for a batch, and poll mlx_jobs for results."
 )]
 impl ServerHandler for MediaServer {}
 

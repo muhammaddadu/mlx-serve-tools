@@ -16,13 +16,21 @@ fi
 temp=$(mktemp -d "$HOME/Applications/.mlx-queue.XXXXXXXX")
 trap 'rm -rf "$temp"' EXIT
 bundle="$temp/MLX Queue.app"
-mkdir -p "$bundle/Contents/MacOS"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+icons="$temp/Queue.iconset"
+mkdir "$icons"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" plugins/mlx-serve-tools/assets/icon.png --out "$icons/icon_${size}x${size}.png" >/dev/null
+  sips -z "$((size*2))" "$((size*2))" plugins/mlx-serve-tools/assets/icon.png --out "$icons/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$icons" -o "$bundle/Contents/Resources/Queue.icns"
 bin="$bundle/Contents/MacOS/MLXQueue"
 swiftc -swift-version 5 -O -warnings-as-errors macos/QueueMenu.swift -o "$bin"
 plist="$bundle/Contents/Info.plist"
 plutil -create xml1 "$plist"
 plutil -insert CFBundleExecutable -string MLXQueue "$plist"
 plutil -insert CFBundleIdentifier -string "$id" "$plist"
+plutil -insert CFBundleIconFile -string Queue.icns "$plist"
 plutil -insert CFBundleName -string "MLX Queue" "$plist"
 plutil -insert CFBundlePackageType -string APPL "$plist"
 plutil -insert CFBundleVersion -string 1 "$plist"

@@ -54,7 +54,7 @@ def smoke_test(process, replies, home):
     listing = request(process, replies, 2, "tools/list", {})["result"]
     tools = {tool["name"]: tool for tool in listing["tools"]}
     assert {
-        "mlx_status", "mlx_submit", "mlx_jobs", "mlx_cancel", "mlx_resume", "mlx_unload", "mlx_voices", "mlx_save_voice",
+        "mlx_status", "mlx_submit", "mlx_generate", "mlx_jobs", "mlx_cancel", "mlx_resume", "mlx_unload", "mlx_voices", "mlx_save_voice",
     } <= set(tools), tools
     submit_schema = tools["mlx_submit"]["inputSchema"]
     assert set(submit_schema["required"]) == {"kind", "input"}, submit_schema
@@ -78,6 +78,24 @@ def smoke_test(process, replies, home):
     assert_error(request(process, replies, 6, "tools/call", {
         "name": "mlx_jobs", "arguments": {"id": "../not-a-job"},
     }))
+    # A bad later entry must leave no earlier job behind, even when parsing
+    # succeeded and the failure only appears during saved voice lookup.
+    shot = {"name": "Dawn", "prompt": "Over the cliffs"}
+    for index, args in enumerate([
+        {},
+        {"shots": [shot], "narration": [{"name": "Read", "text": "Hello", "reference": "absent"}]},
+        {"shots": [shot], "sounds": [{"name": " dawn ", "prompt": "Wind"}]},
+        {"shots": [shot], "sounds": [{"name": "Wind", "prompt": "Breeze", "seconds": 31}]},
+        {"shots": [shot], "narration": [{"name": "Read", "text": "Hello", "voice": "emma",
+                                        "direction": "quietly"}]},
+        {"shots": [shot], "narration": [{"name": "Read", "text": "Hello", "reference": "guide",
+                                        "direction": "quietly"}]},
+        {"shots": [dict(shot, name=str(i)) for i in range(33)]},
+        {"shots": [shot], "output": "/tmp/elsewhere"},
+    ], 150):
+        assert_error(request(process, replies, index, "tools/call", {
+            "name": "mlx_generate", "arguments": args,
+        }))
     jobs = request(process, replies, 7, "tools/call", {
         "name": "mlx_jobs", "arguments": {},
     })["result"]

@@ -1,11 +1,25 @@
 ---
 name: mlx-review
-description: Compare British synthetic narrators, check local MLX-Serve model residency, or produce a short LTX video for review on this Mac. Use for MLX-Serve auditions and preview clips.
+description: Queue multiple video shots, direct continuous narration, create separate sound effects, reuse synthetic voices and compare British narrators on a Mac running MLX-Serve.
 ---
 
 # MLX Review
 
-For queued jobs, use the local `mlx-serve-tools` MCP connection. Call `mlx_status`, then `mlx_submit` with one of these combinations.
+For queued jobs, use the local `mlx-serve-tools` MCP connection. Check `mlx_status` for a running server, installed models and idle memory first. Respect the user’s off switch.
+
+## Generate several files
+
+Call `mlx_generate` once for up to 32 named items. Omit groups you don’t need. Keep names short, unique and suitable for the menu bar.
+
+- `shots` takes objects with `name`, `prompt`, optional `quality` and optional `seed`. Describe each shot independently. Repeat details that need to stay consistent.
+- `narration` takes objects with `name`, `text` and optional `seed`. Pass the whole passage in one string for each performance. Use `direction` to describe a new voice and how the feeling changes. For an existing Qwen speaker add `voice`. For a saved voice pass only `reference` alongside the text, name and optional seed. Check `mlx_voices` first. Never silently swap a saved voice for a designed voice.
+- `sounds` takes objects with `name`, `prompt`, optional `seconds` and optional `seed`. Describe the source, distance and acoustic setting of each layer.
+
+Follow the returned `batch_id` with `mlx_jobs`. Report individual file paths and any failures by name. Each ID controls one job. If one take needs another try, submit just that take. Deliver separate files. Leave assembly, mixing and export to the user.
+
+## Generate one file
+
+Use `mlx_submit` with one of these combinations.
 
 - Use `kind=voice` and `input` for the script. Use `voice=design` with `instructions` to direct emotion and accent, or choose `vivian`, `ryan`, `serena` or `aiden` with delivery instructions. Synthetic accents can drift. Audition a short line before a long recording.
 - For an existing synthetic brand voice call `mlx_voices`. Submit `kind=voice`, `input` and the chosen `reference` name, omitting `voice` and `instructions`. To keep a selected synthetic take on request, call `mlx_save_voice` with its completed job `id` and a new `name`. Use a clean 1–30 second take without music. Verify the name appears in `mlx_voices` and audition a different line before relying on it. The CLI equivalent is `mlx-serve-tools save-voice NAME JOB_ID`. The guide stays on disk after the job is deleted. This is reference-based synthesis. It does not train weights.

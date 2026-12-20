@@ -3,13 +3,15 @@ import AppKit
 // The menu is a view onto the installed CLI. It never loads a model itself.
 struct Job: Decodable {
     let id, kind, state: String
+    let name: String?
     let outputs: [String]
     let progress: Progress?
     struct Progress: Decodable { let step, total: Int }
     var active: Bool { ["running", "queued", "cancelling"].contains(state) }
     var label: String {
         let detail = state == "running" ? progress.map { " · \($0.step)/\($0.total)" } ?? "" : ""
-        return "\(kind.capitalized) · \(state)\(detail) · \(id.prefix(6))"
+        let title = name.map { "\($0) · \(kind)" } ?? kind.capitalized
+        return "\(title) · \(state)\(detail) · \(id.prefix(6))"
     }
 }
 struct Status: Decodable {

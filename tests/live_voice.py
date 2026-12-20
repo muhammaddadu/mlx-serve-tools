@@ -92,8 +92,14 @@ def run(binary, home):
         assert duplicate["result"].get("isError") and saved_path.read_bytes() == guide
         cli("clean", source, "--delete")
         assert "harbour" in call("voices")["names"]
-        result = call("submit", kind="voice", reference="harbour",
-                      input="Cold water, warm hands. And a fresh cup of coffee.")["id"]
+        batch = call("generate", narration=[{
+            "name": "Second take", "reference": "harbour",
+            "text": "Cold water, warm hands. And a fresh cup of coffee.",
+        }])
+        [take] = call("jobs", batch_id=batch["batch_id"])["jobs"]
+        assert take["settings"]["reference"] == "harbour"
+        assert take["name"] == "Second take"
+        result = take["id"]
     finally:
         process.stdin.close()
         assert process.wait(timeout=10) == 0

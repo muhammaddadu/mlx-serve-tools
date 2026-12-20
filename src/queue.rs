@@ -29,6 +29,12 @@ enum State {
 #[derive(Debug, Deserialize, Serialize)]
 struct Job {
     id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    batch_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    batch_index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
     kind: String,
     state: State,
     created_at: String,
@@ -45,6 +51,9 @@ impl Job {
         let now = now();
         Self {
             id: Uuid::new_v4().to_string(),
+            batch_id: None,
+            batch_index: None,
+            name: None,
             kind,
             state: State::Queued,
             created_at: now.clone(),
@@ -197,19 +206,29 @@ impl Queue {
                 jobs.push(self.read(id)?);
             }
         }
-        jobs.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
+        jobs.sort_by(|a, b| {
+            a.created_at
+                .cmp(&b.created_at)
+                .then(a.batch_id.cmp(&b.batch_id))
+                .then(a.batch_index.cmp(&b.batch_index))
+                .then(a.id.cmp(&b.id))
+        });
         Ok(jobs)
     }
 
-    fn create(&self, spec: &Value, kind: String) -> Result<Job> {
-        let job = Job::new(kind);
+    fn create(&self, spec: &Value, job: Job) -> Result<Job> {
         let temp = self.root.join(format!(".{}.tmp", job.id));
         private_dir(&temp)?;
         let result = (|| -> Result<()> {
             write_json(&temp.join("input.json"), spec)?;
             write_json(&temp.join("state.json"), &job)?;
-            fs::rename(&temp, self.job_dir(&job.id)?)?;
-            sync_dir(&self.root)
+            let dest = self.job_dir(&job.id)?;
+            fs::rename(&temp, &dest)?;
+            if let Err(error) = sync_dir(&self.root) {
+                fs::remove_dir_all(dest)?;
+                return Err(error);
+            }
+            Ok(())
         })();
         if result.is_err() {
             let _ = fs::remove_dir_all(&temp);
@@ -466,29 +485,89 @@ pub fn save_voice(name: &str, id: &str) -> Result<Value> {
     Ok(json!({"name":name, "path":path}))
 }
 
-pub fn submit(spec: Value) -> Result<Value> {
-    let kind = spec["kind"]
-        .as_str()
-        .context("Missing job kind")?
-        .to_owned();
-    if !matches!(kind.as_str(), "voice" | "video" | "sound") {
-        bail!("Invalid job kind")
-    }
-    let queue = Queue::open()?;
-    let _control = queue.control()?;
-    queue.repair_if_idle()?;
-    if let Some(name) = spec["reference"].as_str() {
+fn check_reference(queue: &Queue, spec: &crate::Job) -> Result<()> {
+    if let Some(name) = &spec.reference {
         check_voice_name(name)?;
         let file = queue.voices_dir()?.join(format!("{name}.wav"));
         if !file.symlink_metadata().is_ok_and(|m| m.is_file()) {
             bail!("Unknown reference. Use voices to list saved names");
         }
     }
-    let job = queue.create(&spec, kind)?;
+    Ok(())
+}
+
+pub fn submit(spec: crate::Job) -> Result<Value> {
+    let queue = Queue::open()?;
+    let _control = queue.control()?;
+    queue.repair_if_idle()?;
+    check_reference(&queue, &spec)?;
+    let job = queue.create(&serde_json::to_value(&spec)?, Job::new(spec.kind))?;
     queue
         .ensure_worker()
         .with_context(|| format!("Job {} was saved. Run resume to start it", job.id))?;
     queue.view(&job, true)
+}
+
+pub fn submit_batch(items: Vec<(String, crate::Job)>) -> Result<Value> {
+    let queue = Queue::open()?;
+    let _control = queue.control()?;
+    queue.repair_if_idle()?;
+    let batch_id = Uuid::new_v4().to_string();
+    // Timestamps can tie on fast machines. Order the batch explicitly.
+    let submitted = now();
+    let mut prepared = Vec::with_capacity(items.len());
+    for (name, spec) in items {
+        check_reference(&queue, &spec).with_context(|| format!("Invalid job {name}"))?;
+        let input = serde_json::to_value(&spec)?;
+        let mut job = Job::new(spec.kind);
+        job.created_at = submitted.clone();
+        job.batch_id = Some(batch_id.clone());
+        job.batch_index = Some(prepared.len());
+        job.name = Some(name);
+        prepared.push((input, job));
+    }
+    // The worker must acquire control before taking another job. While holding
+    // it, we can safely roll back our own entries if a later write fails.
+    let mut saved: Vec<Job> = Vec::with_capacity(prepared.len());
+    for (input, job) in prepared {
+        match queue.create(&input, job) {
+            Ok(job) => saved.push(job),
+            Err(error) => {
+                for entry in saved {
+                    fs::remove_dir_all(queue.job_dir(&entry.id)?)
+                        .with_context(|| format!("Inspect partially saved batch {batch_id}"))?;
+                }
+                return Err(error);
+            }
+        }
+    }
+    queue
+        .ensure_worker()
+        .with_context(|| format!("Batch {batch_id} was saved. Run resume to start it"))?;
+    Ok(json!({"batch_id":batch_id,"jobs":saved}))
+}
+
+pub fn lookup(id: Option<String>, batch_id: Option<String>) -> Result<Value> {
+    match (id, batch_id) {
+        (Some(_), Some(_)) => bail!("Specify either id or batch_id"),
+        (Some(id), None) => get(&id),
+        (None, None) => list(),
+        (None, Some(id)) => {
+            let queue = Queue::open()?;
+            let _control = queue.control()?;
+            queue.repair_if_idle()?;
+            let jobs: Vec<_> = queue
+                .jobs()?
+                .iter()
+                .filter(|job| job.batch_id.as_ref() == Some(&id))
+                .map(|job| queue.view(job, true))
+                .collect::<Result<_>>()?;
+            if jobs.is_empty() {
+                bail!("No jobs found for batch")
+            }
+            Ok(json!({"batch_id":id, "jobs":jobs}))
+        }
+    }
 }
 
 pub fn list() -> Result<Value> {
@@ -828,7 +907,7 @@ mod tests {
         let _control = queue.control()?;
         let job = queue.create(
             &json!({"kind":"voice","input":"private prompt"}),
-            "voice".into(),
+            Job::new("voice".into()),
         )?;
         assert_eq!(queue.read(&job.id)?.state, State::Queued);
         assert!(
@@ -857,7 +936,7 @@ mod tests {
         let temp = tempfile::tempdir()?;
         let queue = Queue::at(temp.path())?;
         let _control = queue.control()?;
-        let mut job = queue.create(&json!({"kind":"sound"}), "sound".into())?;
+        let mut job = queue.create(&json!({"kind":"sound"}), Job::new("sound".into()))?;
         let dir = queue.job_dir(&job.id)?;
         claim(&queue, &mut job, &dir)?;
         assert_eq!(job.attempt, 1);
@@ -882,7 +961,7 @@ mod tests {
     fn old_finder_metadata_never_appears_as_an_export() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let queue = Queue::at(temp.path())?;
-        let mut job = queue.create(&json!({"kind":"video"}), "video".into())?;
+        let mut job = queue.create(&json!({"kind":"video"}), Job::new("video".into()))?;
         let dir = attempt_output(&queue.job_dir(&job.id)?, 1);
         private_dir(&dir)?;
         let movie = dir.join("render.mp4");
@@ -920,7 +999,7 @@ mod tests {
     fn orphaned_child_retains_lease_until_exit() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let queue = Queue::at(temp.path())?;
-        let mut job = queue.create(&json!({"kind":"sound"}), "sound".into())?;
+        let mut job = queue.create(&json!({"kind":"sound"}), Job::new("sound".into()))?;
         let dir = queue.job_dir(&job.id)?;
         claim(&queue, &mut job, &dir)?;
         let lease = queue.render_lock(&job)?.expect("render lease");
@@ -961,7 +1040,7 @@ mod tests {
     fn cancellation_survives_interruption() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let queue = Queue::at(temp.path())?;
-        let mut job = queue.create(&json!({"kind":"sound"}), "sound".into())?;
+        let mut job = queue.create(&json!({"kind":"sound"}), Job::new("sound".into()))?;
         let dir = queue.job_dir(&job.id)?;
         claim(&queue, &mut job, &dir)?;
         let lease = queue.render_lock(&job)?.expect("render lease");

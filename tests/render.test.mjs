@@ -110,3 +110,30 @@ test('a playable video with missing frames is rejected',async t=>{
   assert.ok(rendered);
   assert.deepEqual(readdirSync(f.out),[]);
 });
+
+test('a directed passage reaches VoiceDesign in one piece with the requested delivery', async t=>{
+  const line = 'I thought he was mad. Then I went with him, and I understood.';
+  const direction = 'Start amused, then soften and smile.';
+  const f = fixture(t,{kind:'voice',voice:'design',input:line,instructions:direction,seed:11});
+  const id = 'mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit';
+  f.models.push({id,loaded:false,state:'unloaded'});
+  await f.start();
+  assert.equal(f.generated.length,1);
+  const [job] = f.generated;
+  assert.equal(job.model,id);
+  assert.equal(job.input,line);
+  assert.equal(job.instructions,direction);
+  assert.equal(job.seed,11);
+});
+
+test('a sound layer keeps its prompt and requested duration', async t=>{
+  const prompt = 'TrackType: SFX. A mug set down on a wooden table.';
+  const f = fixture(t,{kind:'sound',input:prompt,seconds:2});
+  const id = 'ddalcu/Stable-Audio-3-Small-SFX-MLX-Serve';
+  f.models.push({id,loaded:false,state:'unloaded'});
+  await f.start();
+  const [job] = f.generated;
+  assert.equal(job.model,id);
+  assert.equal(job.prompt,prompt);
+  assert.equal(job.duration_seconds,2);
+});

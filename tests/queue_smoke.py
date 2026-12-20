@@ -51,6 +51,9 @@ with open(Path(os.environ["MLX_TOOLS_HOME"]) / "fake-render.lock", "a") as guard
                 break
             time.sleep(0.1)
         sys.exit(1)
+    if spec["kind"] == "video":
+        (output_dir / "render.mp4").write_bytes(b"simulated renderer output")
+        sys.exit(0)
     with wave.open(str(output_dir / "render.wav"), "wb") as audio:
         audio.setparams((1, 2, 24000, 0, "NONE", "PCM"))
         audio.writeframes(b"\\x00\\x00" * 48000)
@@ -132,6 +135,31 @@ def smoke_test(executable, home):
         assert reused["settings"]["reference"] == "harbour"
         assert wait_finished({reused["id"]})[reused["id"]]["state"] == "completed"
         wait_until(worker_idle, bool)
+
+        # Exercise the public example and follow the same group across CLI processes.
+        example = Path(__file__).resolve().parents[1] / "examples" / "first-light.json"
+        manifest = json.loads(example.read_text())
+        batch = cli("generate", example)
+        ids = [job["id"] for job in batch["jobs"]]
+        assert len(set(ids)) == 5
+        wait_finished(set(ids))
+        wait_until(worker_idle, bool)
+        rows = cli("jobs", "--batch", batch["batch_id"])["jobs"]
+        expected = manifest["shots"] + manifest["narration"] + manifest["sounds"]
+        assert [row["name"] for row in rows] == [part["name"] for part in expected]
+        assert [row["id"] for row in rows] == ids
+        for row, part in zip(rows, expected):
+            assert row["state"] == "completed" and Path(row["outputs"][0]).is_file()
+            spec = json.loads(Path(row["input_path"]).read_text())
+            assert spec["input"] == part.get("prompt", part.get("text"))
+            assert spec["input"] not in json.dumps(rows)
+            for key in ("seed", "quality", "seconds"):
+                if key in part:
+                    assert spec[key] == part[key]
+        narration = json.loads(Path(rows[2]["input_path"]).read_text())
+        assert narration["voice"] == "design"
+        assert narration["instructions"] == manifest["narration"][0]["direction"]
+        assert narration["instructions"] not in json.dumps(rows)
 
         missing = cli("submit", "voice", "metadata only")["id"]
         failed = wait_finished({missing})[missing]

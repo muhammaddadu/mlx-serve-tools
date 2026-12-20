@@ -1,14 +1,39 @@
-# MLX-Serve Tools
+# ![MLX-Serve Tools](docs/assets/banner.png)
 
-**Queue video, voice and sound effects on your Mac. Close the chat and come back to playable files.**
+**Queue video shots, a voiceover and sound effects in one request. Close the chat and pick up the files in Finder.**
 
-Making a short advert often means waiting for a shot to finish before you can record the next line or generate the sound to go with it. If you leave halfway through, you need to know what finished, where the files went and which model is still using memory.
+A two-second shot can take half a minute to render. You shouldn’t have to wait beside it to start the next one. MLX-Serve Tools gives ChatGPT desktop, Codex and the terminal one local queue. Follow it in the menu bar, cancel a shot or save a voice you like for the next script.
 
-MLX-Serve Tools gives ChatGPT desktop, Codex and your terminal one local render queue. Submit a take from any of them, follow it in the Mac menu bar and open the result in Finder. The worker runs one job at a time, asks MLX-Serve to release each idle model and exits when the queue empties.
+The worker runs one job at a time, asks [MLX-Serve](https://github.com/ddalcu/mlx-serve) to release each idle model and exits when the queue empties. It uses your existing model library and leaves your default chat provider alone.
 
-Already happy making one clip at a time? Keep using [MLX-Serve](https://github.com/ddalcu/mlx-serve) directly. These tools are useful when you want to leave several jobs running, pick up in another session or reuse a voice across scripts. They use your existing model library and leave your default chat provider alone.
+[Install](#install) · [Run the example](#queue-a-batch) · [MCP tools](#chatgpt-desktop-and-codex) · [Tests](#test)
 
-[The problem behind the project](docs/product/problem-statement-local-media.md) · [Who it helps and how to judge it](docs/product/positioning-statement-local-media.md) · [What we test](docs/specs/render-test-plan.md)
+## First Light
+
+One coffee advert, three narrators. Start with **Rose**. Listen to how the delivery changes as she goes from laughing at her dad’s early swims to joining him.
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/first-light-rose.mp4"><img src="docs/media/rose.jpg" width="30%" alt="Play Rose’s take. A woman smiles over a mug of coffee by the sea."></a>
+  <a href="https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/first-light-alice.mp4"><img src="docs/media/alice.jpg" width="30%" alt="Play Alice’s take. An early swimmer runs into the waves."></a>
+  <a href="https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/first-light-vivian.mp4"><img src="docs/media/vivian.jpg" width="30%" alt="Play Vivian’s take. A wave breaks in the morning sun."></a>
+</p>
+<p align="center">
+  <a href="https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/first-light-rose.mp4"><strong>▶ Rose</strong></a> ·
+  <a href="https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/first-light-alice.mp4">▶ Alice</a> ·
+  <a href="https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/first-light-vivian.mp4">▶ Vivian</a><br>
+  <sub>Portrait MP4 · 720 × 1280 · 17.5 seconds · about 3.1 MB each</sub>
+</p>
+
+These are edited examples. The voiceovers, wave shot and audio layers went through MCP. The other shots came directly from MLX-Serve. FFmpeg handled the cuts and mix. The voices are synthetic. The saved voice guides stay on the Mac that made them.
+
+## From the menu bar
+
+<p align="center">
+  <img src="plugins/mlx-serve-tools/assets/queue-running.png" width="48%" alt="MLX Queue running First swell at step 4 of 8. LTX uses 42.4 GB and four jobs are waiting.">&nbsp;
+  <img src="plugins/mlx-serve-tools/assets/queue-idle.png" width="48%" alt="The same queue after all five jobs completed. No models are loaded. Recent files are available in Finder.">
+</p>
+
+These [menu previews](docs/branding.md#queue-screenshots) show the [example batch](examples/first-light.json) on a 128 GB Mac. LTX used 42.4 GB during the first shot. Once the last sound finished, MLX-Serve reported no models loaded. The menu shows the four most recent jobs. The CLI and MCP keep the full history until you delete it.
 
 ## Try one line before installing the plugin
 
@@ -48,7 +73,32 @@ With the CLI installed, run `./scripts/install-menu.sh` to compile, locally sign
 - Open MLX-Serve from the menu. Release an idle model to free memory while keeping the server online. With no loaded models and an empty queue you can request a normal app quit. Check for downloads or work in other clients first. Quitting MLX Queue itself only closes the menu.
 - If Node or FFmpeg moves, update the paths in your Codex MCP registration. To rebuild the menu, quit it, move its old app bundle aside and rerun the menu installer.
 
-## Queue a short advert
+## Queue a batch
+
+Try this in a fresh local chat after installing the plugin.
+
+> Use MLX-Serve Tools to queue two preview shots, a breaking wave at sunrise and a steaming mug by the sea. Read “I thought Dad was mad to swim at five. Then I went with him.” in one take, amused at first and softer at the end. Give me separate sounds for the surf and the cup touching wood. Return the batch ID.
+
+Or run the [sample request](examples/first-light.json) from the checkout.
+
+```sh
+mlx-serve-tools generate examples/first-light.json
+mlx-serve-tools jobs --batch BATCH_ID
+```
+
+Replace `BATCH_ID` with the returned `batch_id`. The same JSON goes directly into `mlx_generate` over MCP. Use `mlx_jobs` with `batch_id` to get the files in submission order. Each job has its own ID, so you can cancel one shot and keep the rest.
+
+| Group | What to send | Output from the example |
+|---|---|---|
+| `shots` | One `prompt` per camera shot. Optional `quality` and `seed`. | [First swell](https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/first-swell.mp4) and [Hot coffee](https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/hot-coffee.mp4), straight from MCP |
+| `narration` | One `text` per performance. Use `direction` for VoiceDesign, add a supported Qwen `voice` for a stock speaker, or use a saved `reference` alone. | One continuous 10.4-second WAV |
+| `sounds` | Describe each layer in `prompt`. Set `seconds` from 1 to 30. | A six-second wave and a two-second cup sound, each in its own WAV |
+
+Send 1–32 items. Give each a unique `name` of up to 48 characters. Names appear in the menu and job history. Leave out groups you don’t need. The queue checks all the fields and saved voice names before accepting the batch. Each job checks its model when it starts. A failed render leaves the other jobs in the queue.
+
+Shots are generated independently, so details can change between clips. You get the individual files to take into your editor.
+
+## Queue one file at a time
 
 ```sh
 mlx-serve-tools status
@@ -98,10 +148,11 @@ Use the `mlx-review` skill to compare four voices side by side. This direct comp
 | MCP tool | Purpose |
 |---|---|
 | `mlx_status` | Check the server, dependencies and model residency |
+| `mlx_generate` | Queue named `shots`, `narration` and `sounds` together. Returns a `batch_id` and individual job IDs |
 | `mlx_submit` | Queue a job with `kind` and `input`. Optional fields include `seed`, `reference`, `voice`, `instructions`, `seconds` and `quality` |
 | `mlx_save_voice` | Save a finished synthetic voice job by `id` under a unique `name` |
 | `mlx_voices` | List saved reference names. Pass one as `reference` without `voice` or `instructions` |
-| `mlx_jobs` | List recent jobs or inspect one `id` |
+| `mlx_jobs` | List jobs, inspect one `id` or follow a `batch_id` |
 | `mlx_cancel` | Cancel the specified `id` |
 | `mlx_resume` | Restart pending work and retry interrupted jobs |
 | `mlx_unload` | Release a named idle `model` from memory |
@@ -134,6 +185,10 @@ codex plugin marketplace remove mlx-serve-local
 ```
 
 After pending jobs finish, quit and remove the optional MLX Queue app, remove the installed binary and, if no longer wanted, the `mlx-serve` skill link. Uninstalling the tools leaves the app, models and job history in place.
+
+## Project notes
+
+[The problem](docs/product/problem-statement-local-media.md) · [Who it helps](docs/product/positioning-statement-local-media.md) · [What we test](docs/specs/render-test-plan.md) · [Artwork and screenshot notes](docs/branding.md)
 
 ## Licence
 
