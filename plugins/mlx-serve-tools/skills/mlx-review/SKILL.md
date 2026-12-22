@@ -1,11 +1,26 @@
 ---
 name: mlx-review
-description: Queue multiple video shots, direct continuous narration, generate instrumental music and sung jingles, create separate sound effects, reuse synthetic voices and compare British narrators on a Mac running MLX-Serve.
+description: Create and review adverts, video shots, narration, music and effects on a Mac running MLX-Serve. Use for story, continuity, multilingual jingles and revisions as well as queued generation and synthetic voice comparisons.
 ---
 
 # MLX Review
 
 For queued jobs, use the local `mlx-serve-tools` MCP connection. Check `mlx_status` for a running server, installed models and idle memory first. Respect the user’s off switch.
+
+## Revise a cut
+
+Start with the latest cut and the user’s feedback. Record what to keep and what to change in the private project notes. Carry approved choices into later versions unless the user changes them. A preference for a rhyme means preserving the wording, rhythm and delivery during picture revisions.
+
+Watch the sequence muted, then listen without the picture. Identify where the story stops making sense or the sound changes abruptly. For picture-only changes, reuse the approved audio stream and its timing. For a single-track MP4, copy the audio with FFmpeg’s `-c:a copy`. Run `python3 scripts/check-audio.py ORIGINAL.mp4 REVISION.mp4` from this skill directory to compare decoded samples, start offsets and picture duration. Watch the cut to check the action still lands on the right words. Keep the earlier cut available.
+
+## Plan an advert before generating shots
+
+1. Say in one sentence who needs what, what gets in their way and how the advertised service helps. A joke should expose that problem. Show the outcome. A phone number alone cannot explain why to call.
+2. For a sung story, write the setup, payoff and hook together. Use natural speech and rhymes that lead into the next line. Keep one performance through the verse and chorus when they form a single song. Audition it all the way through before timing pictures. Reject clipped words, forced rhymes, unintended singer changes and mispronounced names. For multilingual lyrics, test the original script and a phonetic spelling if needed. Check the language switch by ear.
+3. Mark the words, pauses and beats that motivate each cut. Give each shot an action. Keep a character’s face, wardrobe, props and location consistent. If an actor changes, use a reaction or a close-up of the object instead. Compare the renders visually even when prompts and seeds match.
+4. Let a promise land before showing the reaction. Keep the punchline out of early shots and captions. Give the brand a role in the resolution. Leave room for a musical ending. Use effects only where the action needs them.
+
+For a finished edit, inspect the first, middle and last frames of each shot and both sides of each cut. Check faces, hands, eyelines, expressions, text and props in motion. Watch at phone size for clipped lettering and obscured faces. Verify right-to-left text and translation timing. Listen again across every edit for changes in tempo, key, loudness, room sound or vocal delivery. Fix the specific failure and review the affected sequence again.
 
 ## Generate several files
 
@@ -14,9 +29,9 @@ Call `mlx_generate` once for up to 32 named items. Omit groups you don’t need.
 - `shots` takes objects with `name`, `prompt`, optional `quality` and optional `seed`. Describe each shot independently. Repeat details that need to stay consistent.
 - `narration` takes objects with `name`, `text` and optional `seed`. Pass the whole passage in one string for each performance. Use `direction` to describe a new voice and how the feeling changes. For an existing Qwen speaker add `voice`. For a saved voice pass only `reference` alongside the text, name and optional seed. Check `mlx_voices` first. Never silently swap a saved voice for a designed voice.
 - `sounds` takes objects with `name`, `prompt`, optional `seconds` and optional `seed`. Describe the source, distance and acoustic setting of each layer.
-- `music` takes objects with `name`, a style `prompt`, optional `lyrics`, `seconds` and `seed`. Omit lyrics for an instrumental. Submit the backing track and jingle as separate tracks so they can be timed independently.
+- `music` takes objects with `name`, a style `prompt`, optional `lyrics`, `seconds` and `seed`. Omit lyrics for an instrumental. Use separate tracks when the brief calls for independently timed music under speech. For a continuous sung advert, put the whole lyric and hook into one track per audition.
 
-Follow the returned `batch_id` with `mlx_jobs`. Report individual file paths and any failures by name. Each ID controls one job. If one take needs another try, submit just that take. Deliver separate files. Leave assembly, mixing and export to the user.
+Follow the returned `batch_id` with `mlx_jobs`. Report individual file paths and any failures by name. Each ID controls one job. If one take needs another try, submit just that take. The MCP server produces separate files. For a finished advert, assemble and mix the selected takes locally outside MCP. For a request for raw assets, deliver those directly.
 
 ## Generate one file
 
@@ -41,4 +56,4 @@ Use a fresh absolute output directory outside the plugin and the repo. Pass the 
 
 Run jobs sequentially. A loaded model can be another person's session or the model driving this thread. If blocked, report it and wait for idle release, or use a separate OpenAI-backed local thread after the model is unloaded. Avoid interrupting unrelated work. Do not change the default provider.
 
-Return playable links to the files. Check the actual sound and picture when possible, identify any edits, and let the user choose their favourite. The local JSON report includes prompts, model IDs and file measurements. Keep it private along with the media unless the user requests sharing.
+For a finished phone edit, provide a portrait H.264/AAC MP4 with fast start and a compact alternative. Check playback, duration and audio sync. Distinguish source resolution from export dimensions. Return playable links to the files. Check the actual sound and picture when possible, identify any edits, and let the user choose their favourite. The local JSON report includes prompts, model IDs and file measurements. Keep it private along with the media unless the user requests sharing.

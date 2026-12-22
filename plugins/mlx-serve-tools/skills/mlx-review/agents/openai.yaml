@@ -1,4 +1,4 @@
 interface:
   display_name: "MLX Review"
-  short_description: "Compare British voices and preview local LTX videos"
-  default_prompt: "Use $mlx-review to compare British narrators for my script on this Mac."
+  short_description: "Review local adverts, voices, video and music"
+  default_prompt: "Use $mlx-review to review my advert for story, performance and continuity. Preserve the parts I liked."
