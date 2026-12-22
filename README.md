@@ -1,6 +1,6 @@
 # ![MLX-Serve Tools](docs/assets/banner.png)
 
-**Queue video shots, a voiceover and sound effects in one request. Close the chat and pick up the files in Finder.**
+**Queue video shots, a voiceover, music and sound effects in one request. Close the chat and pick up the files in Finder.**
 
 A two-second shot can take half a minute to render. You shouldn’t have to wait beside it to start the next one. MLX-Serve Tools gives ChatGPT desktop, Codex and the terminal one local queue. Follow it in the menu bar, cancel a shot or save a voice you like for the next script.
 
@@ -105,10 +105,33 @@ Replace `BATCH_ID` with the returned `batch_id`. The same JSON goes directly int
 | `shots` | One `prompt` per camera shot. Optional `quality` and `seed`. | [First swell](https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/first-swell.mp4) and [Hot coffee](https://raw.githubusercontent.com/muhammaddadu/mlx-serve-tools/main/docs/media/hot-coffee.mp4), straight from MCP |
 | `narration` | One `text` per performance. Use `direction` for VoiceDesign, add a supported Qwen `voice` for a stock speaker, or use a saved `reference` alone. | One continuous 10.4-second WAV |
 | `sounds` | Describe each layer in `prompt`. Set `seconds` from 1 to 30. | A six-second wave and a two-second cup sound, each in its own WAV |
+| `music` | Describe the style in `prompt`. Add `lyrics` for singing. | [A separate music example](examples/music.json) pairs an instrumental with a sung hook |
 
 Send 1–32 items. Give each a unique `name` of up to 48 characters. Names appear in the menu and job history. Leave out groups you don’t need. The queue checks all the fields and saved voice names before accepting the batch. Each job checks its model when it starts. A failed render leaves the other jobs in the queue.
 
 Shots are generated independently, so details can change between clips. You get the individual files to take into your editor.
+
+## Make a soundtrack and a sung jingle
+
+Install ACE-Music V1 Flash in MLX-Serve. Try this in a chat with the MCP server connected.
+
+> Make a sunny funk backing track for a seaside advert and a separate sung ending. Use ACE-Music for both. Give me the WAV files so I can time the vocals to the end card.
+
+For a repeatable take, pass [music.json](examples/music.json) as the arguments to `mlx_generate`, or run `mlx-serve-tools generate examples/music.json`. Follow the returned batch ID with `mlx_jobs`. For one track, call `mlx_submit` with these arguments.
+
+```json
+{
+  "kind": "music",
+  "input": "British radio jingle, tight vocal harmonies, handclaps and bright brass. Start singing straight away.",
+  "lyrics": "[Chorus]\nFirst light, feet in the sea!\nFirst light, come swim with me!",
+  "seconds": 12,
+  "seed": 86
+}
+```
+
+Omit `lyrics` for an instrumental. Give sung words their own lines and use section labels like `[Chorus]`. Music takes 5–600 seconds (default 30), a style prompt up to 4,000 characters and optional lyrics up to 10,000 characters. Singers can repeat lines or start late. Listen before cutting to picture. Saved speech references only work with narration.
+
+Use `sounds` for foley and ambience. Existing sound requests still use Stable Audio, including the original groove in the Dave advert. Each track gets its own WAV and the queue releases the idle model between jobs. Mixing and export happen separately.
 
 ## Queue one file at a time
 
@@ -116,6 +139,8 @@ Shots are generated independently, so details can change between clips. You get 
 mlx-serve-tools status
 mlx-serve-tools submit voice 'I used to think Dad was mad.' --voice vivian --instructions 'Amused at first, then softer and more reflective.'
 mlx-serve-tools submit sound 'TrackType: SFX. Waves breaking on a shingle beach at dawn' --seconds 8
+mlx-serve-tools submit music 'Sunny soul, muted guitar and handclaps' --seconds 20 --seed 73
+mlx-serve-tools submit music 'Bright close harmony radio jingle' --seconds 10 --lyrics 'First light, come swim with me!'
 mlx-serve-tools submit video 'Low tracking shot of a red fox bounding through snow at dawn' --quality preview
 mlx-serve-tools jobs
 ```
@@ -127,6 +152,7 @@ Each submission returns an ID. Run `mlx-serve-tools jobs ID` for progress, logs 
 | British speech | `emma`, `george`, `cove` (Emma and Isabella blended) | `ddalcu/Kokoro-82M-MLX-Serve` |
 | Directed speech | `ryan`, `aiden`, `serena`, `vivian` | `mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-bf16` |
 | Voice design | `design` with `--instructions` | `mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit` |
+| Music | Instrumental or sung, 5–600 seconds | `ACE-Music/ACE-Music-V1-Flash` |
 | Sound effects | 1–30 seconds | `ddalcu/Stable-Audio-3-Small-SFX-MLX-Serve` |
 | Video | `preview`, `standard`, `hd` | `ddalcu/LTX-2.5-MLX-Serve-8bit` |
 | Saved voices and the fourth review take | Synthetic reference from Kokoro | `mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit` |
@@ -160,8 +186,8 @@ Use the `mlx-review` skill to compare four voices side by side. This direct comp
 | MCP tool | Purpose |
 |---|---|
 | `mlx_status` | Check the server, dependencies and model residency |
-| `mlx_generate` | Queue named `shots`, `narration` and `sounds` together. Returns a `batch_id` and individual job IDs |
-| `mlx_submit` | Queue a job with `kind` and `input`. Optional fields include `seed`, `reference`, `voice`, `instructions`, `seconds` and `quality` |
+| `mlx_generate` | Queue named `shots`, `narration`, `sounds` and `music` together. Returns a `batch_id` and individual job IDs |
+| `mlx_submit` | Queue a job with `kind` and `input`. Optional fields include `seed`, `reference`, `voice`, `instructions`, `lyrics`, `seconds` and `quality` |
 | `mlx_save_voice` | Save a finished synthetic voice job by `id` under a unique `name` |
 | `mlx_voices` | List saved reference names. Pass one as `reference` without `voice` or `instructions` |
 | `mlx_jobs` | List jobs, inspect one `id` or follow a `batch_id` |

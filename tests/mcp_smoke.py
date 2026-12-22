@@ -1,4 +1,4 @@
-"""Exercise the built CLI's MCP stdio transport without submitting media jobs.
+"""Exercise the built CLI's MCP stdio transport with an isolated renderer.
 
 Usage: python3 tests/mcp_smoke.py /path/to/mlx-serve-tools
 """
@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from queue import Empty, Queue
 from eval_fixture import populate
+from queue_smoke import FAKE_NODE, wait_until
 import subprocess
 import sys
 import tempfile
@@ -59,7 +60,7 @@ def smoke_test(process, replies, home):
     submit_schema = tools["mlx_submit"]["inputSchema"]
     assert set(submit_schema["required"]) == {"kind", "input"}, submit_schema
     assert {
-        "kind", "input", "voice", "reference", "instructions", "quality", "seconds", "seed",
+        "kind", "input", "voice", "reference", "instructions", "quality", "seconds", "lyrics", "seed",
     } <= set(submit_schema["properties"]), submit_schema
     assert tools["mlx_status"]["annotations"]["readOnlyHint"] is True
 
@@ -67,7 +68,7 @@ def smoke_test(process, replies, home):
         "name": "mlx_status", "arguments": {},
     })["result"]
     assert status.get("isError") is not True, status
-    assert status.get("content") or status.get("structuredContent"), status
+    assert isinstance(status["structuredContent"]["online"], bool), status
 
     assert_error(request(process, replies, 4, "tools/call", {
         "name": "mlx_submit", "arguments": {"kind": "invalid", "input": ""},
@@ -91,6 +92,9 @@ def smoke_test(process, replies, home):
         {"shots": [shot], "narration": [{"name": "Read", "text": "Hello", "reference": "guide",
                                         "direction": "quietly"}]},
         {"shots": [dict(shot, name=str(i)) for i in range(33)]},
+        {"shots": [shot], "music": [{"name": "Dawn", "prompt": "Waltz"}]},
+        {"shots": [shot], "music": [{"name": "Song", "prompt": "Pop", "lyrics": "  "}]},
+        {"shots": [shot], "music": [{"name": "Bed", "prompt": "Soul", "seconds": 601}]},
         {"shots": [shot], "output": "/tmp/elsewhere"},
     ], 150):
         assert_error(request(process, replies, index, "tools/call", {
@@ -140,13 +144,56 @@ def smoke_test(process, replies, home):
     assert details[1] == {"voice": "george", "seed": 41}
     assert sum(row.get("seconds", 0) for row in details) == 38
 
+    # A mixed batch must keep foley, backing music and sung words separate.
+    example = Path(__file__).resolve().parents[1] / "examples" / "music.json"
+    args = json.loads(example.read_text())
+    args["sounds"] = [{"name": "Sea", "prompt": "Waves", "seconds": 2}]
+    response = request(process, replies, 200, "tools/call", {
+        "name": "mlx_generate", "arguments": args,
+    })["result"]["structuredContent"]
+    batch_id = response["batch_id"]
+    ids = iter(range(201, 1000))
+    rows = wait_until(
+        lambda: lookup(next(ids), batch_id=batch_id)["jobs"],
+        lambda rows: all(row["state"] == "completed" for row in rows),
+    )
+    assert [row["kind"] for row in rows] == ["sound", "music", "music"]
+    for row, track in zip(rows[1:], args["music"]):
+        spec = json.loads(Path(row["input_path"]).read_text())
+        assert spec["input"] == track["prompt"]
+        assert spec.get("lyrics") == track.get("lyrics")
+        assert row["settings"] == {"seconds": track["seconds"], "seed": track["seed"]}
+        assert track["prompt"] not in json.dumps(rows)
+    assert args["music"][1]["lyrics"].splitlines()[1] not in json.dumps(rows)
+    single = request(process, replies, next(ids), "tools/call", {
+        "name": "mlx_submit", "arguments": {
+            "kind": "music", "input": "Pop", "lyrics": "A private tune", "seconds": 60,
+        },
+    })["result"]["structuredContent"]
+    song = wait_until(
+        lambda: lookup(next(ids), id=single["id"]),
+        lambda row: row["state"] == "completed",
+    )
+    assert json.loads(Path(song["input_path"]).read_text())["lyrics"] == "A private tune"
+    assert "A private tune" not in json.dumps(song)
+    assert_error(request(process, replies, next(ids), "tools/call", {
+        "name": "mlx_save_voice", "arguments": {"name": "singer", "id": song["id"]},
+    }))
+
 
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     executable = Path(sys.argv[1]).resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="mlx-tools-mcp-smoke-") as state:
-        env = {**os.environ, "MLX_TOOLS_HOME": state}
+        renderer = Path(state) / "fake-node"
+        renderer.write_text(
+            "#!/usr/bin/env python3\nimport os, sys\n"
+            "if sys.argv[-1] == 'status':\n"
+            "    os.execvp('node', ['node', *sys.argv[1:]])\n" + FAKE_NODE
+        )
+        renderer.chmod(0o700)
+        env = {**os.environ, "MLX_TOOLS_HOME": state, "MLX_TOOLS_NODE": str(renderer)}
         with tempfile.TemporaryFile(mode="w+") as stderr:
             process = subprocess.Popen(
                 [str(executable), "mcp"],

@@ -12,7 +12,7 @@ const kokoro = 'ddalcu/Kokoro-82M-MLX-Serve';
 const voices = {emma:'bf_emma', george:'bm_george', cove:'bf_emma,bf_isabella'};
 const qwen = 'mlx-community/Qwen3-TTS-12Hz-1.7B-';
 const sizes = {preview:[768,448,49], standard:[1024,576,97], hd:[1920,1088,73]};
-function jobFor({kind, input, voice, reference, instructions, quality, seconds, seed}, path) {
+function jobFor({kind, input, voice, reference, instructions, quality, seconds, lyrics, seed}, path) {
   const common = {id:'render',seed:seed ?? 42};
   if (kind === 'voice') {
     if (reference != null) {
@@ -32,6 +32,11 @@ function jobFor({kind, input, voice, reference, instructions, quality, seconds, 
     return {...common,type:'speech',input,language:'english',
       model:qwen + (design ? 'VoiceDesign-8bit' : 'CustomVoice-bf16'),
       voice:design ? undefined : speaker, instructions:instructions || undefined};
+  }
+  if (kind === 'music') {
+    return {...common,type:'music',model:'ACE-Music/ACE-Music-V1-Flash',
+      prompt:input,duration_seconds:seconds ?? 30,
+      ...(lyrics == null ? {instrumental:true} : {lyrics})};
   }
   if (kind === 'sound') return {...common,type:'sound',prompt:input,duration_seconds:seconds ?? 5,
     model:'ddalcu/Stable-Audio-3-Small-SFX-MLX-Serve'};

@@ -1,0 +1,17 @@
+{
+  "music": [
+    {
+      "name": "Seaside bed",
+      "prompt": "Short bright funk pop instrumental, clean muted electric guitar, claps, punchy brass and walking bass. 120 bpm.",
+      "seconds": 10,
+      "seed": 73
+    },
+    {
+      "name": "Seaside jingle",
+      "prompt": "Upbeat British radio jingle, clear female lead with tight harmony vocals. Bouncy electric bass, handclaps, sunny brass hits. Start singing immediately. End with a short clean chord.",
+      "lyrics": "[Chorus]\nFirst light, feet in the sea!\nFirst light, come swim with me!",
+      "seconds": 12,
+      "seed": 86
+    }
+  ]
+}

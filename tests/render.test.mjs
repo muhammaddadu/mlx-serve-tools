@@ -137,3 +137,38 @@ test('a sound layer keeps its prompt and requested duration', async t=>{
   assert.equal(job.prompt,prompt);
   assert.equal(job.duration_seconds,2);
 });
+
+test('instrumental music uses ACE-Music even with the effects model installed', async t=>{
+  const model = 'ACE-Music/ACE-Music-V1-Flash';
+  const f = fixture(t,{kind:'music',input:'Piano and claps',seed:0});
+  f.models.push({id:'ddalcu/Stable-Audio-3-Small-SFX-MLX-Serve'}, {id:model});
+  await f.start();
+  const [job] = f.generated;
+  assert.equal(job.model,model);
+  assert.equal(job.type,'music');
+  assert.equal(job.prompt,'Piano and claps');
+  assert.equal(job.seed,0);
+  assert.equal(job.duration_seconds,30);
+  assert.equal(job.instrumental,true);
+  assert.ok(!('lyrics' in job));
+  assert.deepEqual(f.releases,[{model,if_idle:true}]);
+});
+
+test('sung music keeps section breaks and does not request instrumental mode', async t=>{
+  const lyrics = '[Chorus]\nFirst light\nCome swim with me!';
+  const f = fixture(t,{kind:'music',input:'Sunshine pop',seconds:45,lyrics});
+  f.models.push({id:'ACE-Music/ACE-Music-V1-Flash'});
+  await f.start();
+  const [job] = f.generated;
+  assert.equal(job.duration_seconds,45);
+  assert.equal(job.lyrics,lyrics);
+  assert.ok(!job.instrumental);
+});
+
+test('missing music model never falls back to a sound effect', async t=>{
+  const f = fixture(t,{kind:'music',input:'March'});
+  f.models.push({id:'ddalcu/Stable-Audio-3-Small-SFX-MLX-Serve'});
+  await assert.rejects(f.start(),/ACE-Music/);
+  assert.equal(f.generated.length,0);
+  assert.equal(f.releases.length,0);
+});

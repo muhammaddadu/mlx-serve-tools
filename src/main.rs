@@ -34,7 +34,7 @@ enum Action {
         #[command(flatten)]
         job: Job,
     },
-    /// Queue named shots, narration and sound layers from a JSON file.
+    /// Queue named shots, narration, sound effects and music from a JSON file.
     Generate { manifest: PathBuf },
     /// List jobs, inspect one ID or follow a whole batch.
     Jobs {
@@ -62,9 +62,9 @@ enum Action {
 #[derive(Debug, Default, Serialize, Deserialize, clap::Args)]
 #[serde(deny_unknown_fields)]
 struct Job {
-    #[arg(value_parser=["voice","sound","video"])]
+    #[arg(value_parser=["voice","sound","music","video"])]
     kind: String,
-    /// Narration text, sound description, or shot prompt.
+    /// Narration text, music style, sound description or shot prompt.
     input: String,
     #[arg(long, value_parser=["emma","george","cove","ryan","serena","vivian","aiden","design"])]
     voice: Option<String>,
@@ -75,8 +75,12 @@ struct Job {
     instructions: Option<String>,
     #[arg(long,value_parser=["preview","standard","hd"])]
     quality: Option<String>,
+    /// Sound effects take 1–30 seconds. Music takes 5–600 seconds.
     #[arg(long)]
     seconds: Option<u32>,
+    /// Sung lyrics for music. Omit for an instrumental.
+    #[arg(long)]
+    lyrics: Option<String>,
     #[arg(long)]
     seed: Option<u32>,
 }
@@ -101,8 +105,15 @@ impl Job {
                 "voice and instructions are only for speech"
             );
         }
-        if self.kind != "sound" {
-            ensure!(self.seconds.is_none(), "seconds is only for sound");
+        if !matches!(self.kind.as_str(), "sound" | "music") {
+            ensure!(self.seconds.is_none(), "seconds is only for sound or music");
+        }
+        if let Some(lyrics) = &self.lyrics {
+            ensure!(self.kind == "music", "lyrics are only for music");
+            ensure!(
+                !lyrics.trim().is_empty() && lyrics.chars().count() <= 10000,
+                "lyrics must contain 1 to 10000 characters, or omit them for an instrumental"
+            );
         }
         if self.kind != "video" {
             ensure!(self.quality.is_none(), "quality is only for video");
@@ -128,6 +139,10 @@ impl Job {
                     _ => bail!("Choose emma, george, cove, ryan, serena, vivian, aiden or design"),
                 }
             }
+            "music" => ensure!(
+                self.seconds.is_none_or(|n| (5..=600).contains(&n)),
+                "music seconds must be 5 to 600"
+            ),
             "sound" => ensure!(
                 (1..=30).contains(&self.seconds.unwrap_or(5)),
                 "seconds must be 1 to 30"
@@ -139,7 +154,7 @@ impl Job {
                 ),
                 "quality must be preview, standard or hd"
             ),
-            _ => bail!("kind must be voice, sound or video"),
+            _ => bail!("kind must be voice, sound, music or video"),
         }
         Ok(())
     }
@@ -266,6 +281,25 @@ mod tests {
         ));
         assert!(valid(json!({"kind":"sound","input":"ocean","seconds":30})));
     }
+    #[test]
+    fn music_options_are_specific_to_music() {
+        for seconds in [5, 600] {
+            assert!(valid(
+                json!({"kind":"music","input":"Jazz","seconds":seconds})
+            ));
+        }
+        for bad in [
+            json!({"kind":"music","input":"Jazz","seconds":4}),
+            json!({"kind":"music","input":"Jazz","voice":"emma"}),
+            json!({"kind":"music","input":"Jazz","reference":"rose"}),
+            json!({"kind":"music","input":"Jazz","lyrics":"a".repeat(10001)}),
+            json!({"kind":"sound","input":"Foley","lyrics":"Hello"}),
+            json!({"kind":"voice","input":"Hello","lyrics":"Hello"}),
+        ] {
+            assert!(!valid(bad));
+        }
+    }
+
     #[test]
     fn rejected() {
         assert!(valid(

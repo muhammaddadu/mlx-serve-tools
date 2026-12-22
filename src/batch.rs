@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 
 /// Queue up to 32 named files. Use short unique names visible in the queue.
-/// Each group is optional. Processing order is shots, narration, then sounds.
+/// Each group is optional. Processing order is shots, narration, sounds, then music.
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Batch {
@@ -16,6 +16,8 @@ pub struct Batch {
     narration: Vec<Take>,
     #[serde(default)]
     sounds: Vec<Sound>,
+    #[serde(default)]
+    music: Vec<Track>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -55,9 +57,24 @@ struct Sound {
     seed: Option<u32>,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Track {
+    name: String,
+    /// Describe the style, instruments, mood and tempo for ACE-Music V1 Flash.
+    prompt: String,
+    /// Optional sung words. Omit for an instrumental.
+    #[schemars(length(min = 1, max = 10000))]
+    lyrics: Option<String>,
+    /// Target length in seconds. Defaults to 30.
+    #[schemars(range(min = 5, max = 600))]
+    seconds: Option<u32>,
+    seed: Option<u32>,
+}
+
 impl Batch {
     pub fn generate(self) -> Result<Value> {
-        let count = self.shots.len() + self.narration.len() + self.sounds.len();
+        let count = self.shots.len() + self.narration.len() + self.sounds.len() + self.music.len();
         ensure!((1..=32).contains(&count), "Provide 1 to 32 jobs per batch");
         let mut names = HashSet::new();
         let mut items = Vec::with_capacity(count);
@@ -113,6 +130,19 @@ impl Batch {
                     input: sound.prompt,
                     seconds: sound.seconds,
                     seed: sound.seed,
+                    ..Job::default()
+                },
+            )?;
+        }
+        for track in self.music {
+            add(
+                track.name,
+                Job {
+                    kind: "music".into(),
+                    input: track.prompt,
+                    lyrics: track.lyrics,
+                    seconds: track.seconds,
+                    seed: track.seed,
                     ..Job::default()
                 },
             )?;

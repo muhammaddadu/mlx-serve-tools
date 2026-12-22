@@ -1,17 +1,17 @@
 {
   "name": "mlx-serve-tools",
-  "version": "0.1.0",
-  "description": "Queue local video shots, directed narration and sound effects with MLX-Serve.",
+  "version": "0.2.0",
+  "description": "Queue local video shots, narration, music and sound effects with MLX-Serve.",
   "skills": "./skills/",
   "interface": {
     "displayName": "MLX-Serve Tools",
-    "shortDescription": "Queue shots, voiceovers and sounds on your Mac",
-    "longDescription": "Send a whole batch to the Mac running MLX-Serve. Follow each shot in the menu bar, compare narrators and save a synthetic voice for the next script.",
+    "shortDescription": "Queue shots, voiceovers, music and effects on your Mac",
+    "longDescription": "Send a whole batch to the Mac running MLX-Serve. Make instrumental beds or sing supplied lyrics. Follow each shot in the menu bar, compare narrators and save a synthetic voice for the next script.",
     "category": "Productivity",
     "defaultPrompt": [
       "Show my installed MLX-Serve models and which are in memory.",
       "Compare British narrators on my script with MLX-Serve.",
-      "Queue two sunrise shots, a continuous British voiceover and separate wave and seagull sounds."
+      "Queue two sunrise shots, a continuous British voiceover and a music bed and separate wave sounds."
     ],
     "brandColor": "#073D42",
     "logo": "./assets/icon.png",

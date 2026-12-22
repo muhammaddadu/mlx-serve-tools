@@ -14,6 +14,7 @@ enum Kind {
     Voice,
     Video,
     Sound,
+    Music,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -43,7 +44,7 @@ struct SubmitRequest {
     /// Type of media to generate.
     kind: Kind,
     /// Spoken text for voice jobs (up to 1500 characters), or a descriptive prompt for
-    /// video and sound jobs (up to 4000 characters).
+    /// video, sound and music jobs (up to 4000 characters).
     #[schemars(length(min = 1, max = 4000))]
     input: String,
     /// Voice jobs only. Defaults to emma.
@@ -61,8 +62,12 @@ struct SubmitRequest {
     /// Video jobs only. Select the rendering quality.
     #[serde(skip_serializing_if = "Option::is_none")]
     quality: Option<Quality>,
-    /// Sound jobs only. Duration in seconds, between 1 and 30. Defaults to 5.
-    #[schemars(range(min = 1, max = 30))]
+    /// Music only. Optional sung words for ACE-Music V1 Flash. Omit for an instrumental.
+    #[schemars(length(min = 1, max = 10000))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lyrics: Option<String>,
+    /// Target seconds for sound (1–30, default 5) or music (5–600, default 30).
+    #[schemars(range(min = 1, max = 600))]
     #[serde(skip_serializing_if = "Option::is_none")]
     seconds: Option<u32>,
     /// Optional unsigned 32-bit generation seed.
@@ -153,7 +158,7 @@ impl MediaServer {
     }
 
     #[tool(
-        description = "Queue a local voice, video, or sound generation job. Returns a job ID immediately; call mlx_jobs with that ID to check progress and retrieve the output when ready.",
+        description = "Queue a local voice, video, sound effect or music job. Returns a job ID immediately; call mlx_jobs with that ID to check progress and retrieve the output when ready.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
     async fn mlx_submit(&self, Parameters(request): Parameters<SubmitRequest>) -> CallToolResult {
@@ -161,7 +166,7 @@ impl MediaServer {
     }
 
     #[tool(
-        description = "Queue 1–32 named shots, continuous voice takes and separate sound layers in one request. Returns a batch_id for mlx_jobs and individual IDs for cancellation. No editing or mixing.",
+        description = "Queue 1–32 named shots, continuous voice takes, sound effects and music tracks in one request. Returns a batch_id for mlx_jobs and individual IDs for cancellation. No editing or mixing.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
     async fn mlx_generate(
